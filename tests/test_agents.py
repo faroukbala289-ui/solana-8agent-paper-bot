@@ -1,0 +1,241 @@
+"""Tests unitaires des clients et des agents individuels."""
+
+from __future__ import annotations
+
+import json
+import time
+from datetime import datetime, timedelta, timezone
+
+import httpx
+
+from bot.agents.executor import ExecutorAgent
+from bot.agents.risk_guardian import RiskGuardianAgent
+from bot.agents.rug_check import RugCheckAgent
+from bot.agents.scanner import ScannerAgent
+from bot.agents.sizer import SizerAgent
+from bot.agents.volume_momentum import VolumeMomentumAgent
+from bot.clients.dexscreener import DexScreenerClient
+from bot.clients.rugcheck import RugCheckClient
+from bot.config import (
+    ExecutionConfig,
+    PortfolioConfig,
+    RiskGuardianConfig,
+    RugCheckConfig,
+    ScannerConfig,
+    VolumeMomentumConfig,
+)
+from bot.models import PaperPosition, TokenCandidate
+
+
+def _make_candidate(**overrides) -> TokenCandidate:
+    base = dict(
+        mint="MintTest111111111111111111111111111111111111",
+        symbol="TEST",
+        name="Test Memecoin",
+        pair_address="PairTest111",
+        dex_id="raydium",
+        url="https://dexscreener.com/solana/pairtest111",
+        price_usd=0.001,
+        fdv_usd=50_000.0,
+        market_cap_usd=50_000.0,
+        liquidity_usd=20_000.0,
+        volume_m5_usd=12_000.0,
+        volume_h1_usd=20_000.0,
+        volume_h24_usd=25_000.0,
+        buys_m5=45,
+        sells_m5=15,
+        buys_h1=80,
+        sells_h1=30,
+        price_change_m5_pct=25.0,
+        price_change_h1_pct=60.0,
+        pair_created_at_ms=int((time.time() - 900) * 1000),
+        age_minutes=15.0,
+    )
+    base.update(overrides)
+    return TokenCandidate(**base)
+
+
+def test_dexscreener_handles_pumpfun_null_liquidity() -> None:
+    now_ms = 1_798_736_800_000
+    payloads = {
+        "/token-profiles/latest/v1": [
+            {"chainId": "solana", "tokenAddress": "PumpMint111"},
+            {"chainId": "ethereum", "tokenAddress": "0xEthShouldBeIgnored"},
+        ],
+        "/token-boosts/latest/v1": [],
+        "/tokens/v1/solana/PumpMint111": [
+            {
+                "chainId": "solana",
+                "dexId": "pumpfun",
+                "pairAddress": "PumpPair111",
+                "url": "https://dexscreener.com/solana/pumppair111",
+                "baseToken": {"address": "PumpMint111", "name": "Pump Coin", "symbol": "PUMP"},
+                "priceUsd": "0.000015",
+                "txns": {"m5": {"buys": 50, "sells": 10}, "h1": {"buys": 60, "sells": 12}},
+                "volume": {"m5": 5000, "h1": 6000, "h24": 6000},
+                "priceChange": {"m5": 18.5, "h1": 40.0},
+                "liquidity": None,
+                "fdv": 15000,
+                "marketCap": 15000,
+                "pairCreatedAt": now_ms - 300_000,
+            }
+        ],
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        data = payloads.get(request.url.path, [])
+        return httpx.Response(200, json=data)
+
+    client = DexScreenerClient(http_client=httpx.Client(transport=httpx.MockTransport(handler)))
+    scanner = ScannerAgent(client, ScannerConfig())
+    batch = scanner.scan(open_mints=set(), cooldown_mints=set(), now_ms=now_ms)
+
+    assert len(batch.candidates) == 1
+    cand = batch.candidates[0]
+    assert cand.is_prebond_pumpfun is True
+    assert cand.liquidity_usd is None
+    assert cand.age_minutes == 5.0
+
+
+def test_volume_momentum_detects_spike_and_rejects_dump() -> None:
+    agent = VolumeMomentumAgent(VolumeMomentumConfig())
+
+    strong = _make_candidate(volume_m5_usd=12_000.0, volume_h1_usd=16_000.0, buys_m5=40, sells_m5=10)
+    sig_ok = agent.evaluate(strong)
+    assert sig_ok.passed is True
+    assert sig_ok.spike_ratio > 2.0
+
+    weak = _make_candidate(volume_m5_usd=400.0)
+    assert agent.evaluate(weak).passed is False
+
+    sell_pressure = _make_candidate(buys_m5=15, sells_m5=40)
+    assert agent.evaluate(sell_pressure).passed is False
+
+
+def test_rug_check_blocks_danger_and_honeypot() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if "BadMint" in request.url.path:
+            return httpx.Response(
+                200,
+                json={
+                    "score": 5000,
+                    "score_normalised": 85,
+                    "lpLockedPct": 0,
+                    "risks": [{"name": "Mutable Mint Authority", "level": "danger"}],
+                },
+            )
+        return httpx.Response(
+            200,
+            json={"score": 1, "score_normalised": 1, "lpLockedPct": 100, "risks": []},
+        )
+
+    client = RugCheckClient(http_client=httpx.Client(transport=httpx.MockTransport(handler)))
+    agent = RugCheckAgent(client, RugCheckConfig())
+
+    bad = _make_candidate(mint="BadMint111")
+    rep_bad = agent.inspect(bad)
+    assert rep_bad.passed is False
+    assert "Mutable Mint Authority" in rep_bad.reason
+
+    honeypot = _make_candidate(mint="GoodMint111", buys_m5=25, sells_m5=0, buys_h1=30, sells_h1=0)
+    rep_honey = agent.inspect(honeypot)
+    assert rep_honey.passed is False
+    assert "Honeypot" in rep_honey.reason
+
+    good = _make_candidate(mint="GoodMint111")
+    rep_good = agent.inspect(good)
+    assert rep_good.passed is True
+
+
+def test_sizer_enforces_20_percent_cap() -> None:
+    sizer = SizerAgent(PortfolioConfig(initial_capital_usd=200.0, max_position_pct=0.20, max_open_positions=5))
+    decision = sizer.size_position(cash_usd=200.0, open_positions=[])
+    assert decision.approved is True
+    assert decision.allocation_usd == 40.0
+
+    # Avec 5 positions déjà ouvertes -> refusé
+    dummy_pos = [
+        PaperPosition(
+            id=i,
+            mint=f"M{i}",
+            symbol=f"S{i}",
+            name="N",
+            pair_address="P",
+            dex_id="raydium",
+            url="",
+            entry_price_usd=1.0,
+            effective_entry_price_usd=1.0,
+            current_price_usd=1.0,
+            highest_price_usd=1.0,
+            quantity_tokens=10.0,
+            invested_usd=10.0,
+            entry_fee_usd=0.0,
+            entry_slippage_pct=0.0,
+            opened_at=datetime.now(timezone.utc).isoformat(),
+            last_updated_at=datetime.now(timezone.utc).isoformat(),
+        )
+        for i in range(5)
+    ]
+    denied = sizer.size_position(cash_usd=150.0, open_positions=dummy_pos)
+    assert denied.approved is False
+
+
+def test_executor_and_risk_guardian_stop_loss_minus_18() -> None:
+    executor = ExecutorAgent(ExecutionConfig(realistic_friction=True))
+    cand = _make_candidate(price_usd=1.0, liquidity_usd=50_000.0)
+    entry = executor.execute_entry(cand, allocation_usd=40.0)
+    assert entry.success is True
+    assert entry.position is not None
+    pos = entry.position
+    assert pos.effective_entry_price_usd > 1.0  # slippage inclus
+
+    guardian = RiskGuardianAgent(RiskGuardianConfig(stop_loss_pct=-0.18))
+
+    # -10 % -> HOLD
+    hold_sig = guardian.evaluate_position(pos, pos.effective_entry_price_usd * 0.90)
+    assert hold_sig.should_exit is False
+
+    # -18.5 % -> STOP_LOSS
+    stop_sig = guardian.evaluate_position(pos, pos.effective_entry_price_usd * 0.815)
+    assert stop_sig.should_exit is True
+    assert "STOP_LOSS" in stop_sig.reason
+
+
+def test_risk_guardian_trailing_stop_locks_gains() -> None:
+    guardian = RiskGuardianAgent(
+        RiskGuardianConfig(
+            stop_loss_pct=-0.18,
+            take_profit_pct=2.0,
+            trailing_activation_pct=0.40,
+            trailing_callback_pct=0.20,
+        )
+    )
+    opened = (datetime.now(timezone.utc) - timedelta(minutes=5)).isoformat()
+    pos = PaperPosition(
+        id=1,
+        mint="M",
+        symbol="WIN",
+        name="Winner",
+        pair_address="P",
+        dex_id="raydium",
+        url="",
+        entry_price_usd=1.0,
+        effective_entry_price_usd=1.0,
+        current_price_usd=1.0,
+        highest_price_usd=1.0,
+        quantity_tokens=40.0,
+        invested_usd=40.0,
+        entry_fee_usd=0.2,
+        entry_slippage_pct=0.01,
+        opened_at=opened,
+        last_updated_at=opened,
+    )
+
+    # Monte à +60 % (active le trailing) -> HOLD
+    assert guardian.evaluate_position(pos, 1.60).should_exit is False
+    assert pos.highest_price_usd == 1.60
+
+    # Retombe de -22 % depuis le pic 1.60 (soit 1.248) -> TRAILING_STOP en profit (+24.8 %)
+    sig = guardian.evaluate_position(pos, 1.24)
+    assert sig.should_exit is True
+    assert "TRAILING_STOP" in sig.reason

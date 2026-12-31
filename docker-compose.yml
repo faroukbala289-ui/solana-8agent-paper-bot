@@ -1,0 +1,17 @@
+services:
+  solana-paper-bot:
+    build: .
+    container_name: solana-8agent-paper-bot
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./data:/app/data
+      - ./docs/data:/app/docs/data
+      - ./config.yaml:/app/config.yaml:ro
+    environment:
+      - BOT_CONFIG_PATH=/app/config.yaml
+      - BOT_DB_PATH=/app/data/trading.db
+      - BOT_STATE_JSON_PATH=/app/docs/data/state.json
+      - BOT_HOST=0.0.0.0
+      - BOT_PORT=8080

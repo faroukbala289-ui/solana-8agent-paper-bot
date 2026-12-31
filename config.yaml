@@ -1,0 +1,53 @@
+# Configuration du bot de paper trading Solana (8 agents déterministes)
+
+portfolio:
+  initial_capital_usd: 200.0
+  max_position_pct: 0.20          # Agent Sizer : max 20 % du capital par trade
+  max_open_positions: 5
+  min_trade_usd: 5.0
+  max_daily_drawdown_pct: 0.35    # Coupe-circuit global de sécurité
+
+scanner:
+  max_token_age_minutes: 360      # Paires récentes (<= 6h)
+  min_fdv_usd: 5000.0
+  max_fdv_usd: 10000000.0
+  min_liquidity_usd: 3000.0       # Appliqué si la liquidité est renseignée (ignoré sur Pump.fun pre-bond)
+  allow_prebond_pumpfun: true
+  max_candidates_per_cycle: 30
+
+volume_momentum:
+  min_m5_volume_usd: 1500.0
+  min_m5_buys: 12
+  min_buy_sell_ratio: 1.15        # Plus d'achats que de ventes sur 5 min
+  min_volume_spike_ratio: 2.0     # Accélération vs moyenne horaire (ou seuil initial si paire < 10 min)
+  min_m5_price_change_pct: 2.0
+  max_m5_price_change_pct: 250.0  # Évite d'acheter après un spike déjà parabolique
+
+rug_check:
+  enabled: true
+  max_risk_score: 2000            # Score RugCheck brut max toléré
+  max_normalised_score: 45        # Score normalisé (0-100) max toléré
+  block_danger_risks: true
+  require_some_sells: true        # Bloque les honeypots (0 vente malgré > 20 achats)
+  fail_closed_on_api_error: true  # Par sécurité, bloque si RugCheck est injoignable
+
+execution:
+  realistic_friction: true        # Modélise frais DEX + slippage + priority fee Solana
+  dex_fee_pct: 0.003              # 0,3 % frais AMM/DEX
+  priority_fee_usd: 0.05          # Tip Jito / priority fee simulé par transaction
+  base_slippage_pct: 0.01         # 1 % slippage de base sur memecoins
+  max_allowed_slippage_pct: 0.08  # Refuse l'ordre si impact simulé > 8 %
+
+risk_guardian:
+  stop_loss_pct: -0.18            # Stop automatique à -18 %
+  take_profit_pct: 1.20           # Prise de profit cible (+120 %)
+  trailing_activation_pct: 0.40   # Active le trailing stop après +40 %
+  trailing_callback_pct: 0.20     # Sort si repli de 20 % depuis le plus haut
+  max_hold_minutes: 180           # Clôture si stagnation après 3h
+
+runtime:
+  poll_interval_seconds: 15
+  db_path: "data/trading.db"
+  state_json_path: "docs/data/state.json"
+  dashboard_host: "0.0.0.0"
+  dashboard_port: 8080

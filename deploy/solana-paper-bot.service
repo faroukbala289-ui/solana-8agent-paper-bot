@@ -1,0 +1,16 @@
+[Unit]
+Description=Solana 8-Agent Paper Trading Bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/solana-8agent-paper-bot
+ExecStart=/opt/solana-8agent-paper-bot/.venv/bin/solana-bot run
+Restart=always
+RestartSec=5
+Environment=PYTHONUNBUFFERED=1
+Environment=BOT_CONFIG_PATH=/opt/solana-8agent-paper-bot/config.yaml
+
+[Install]
+WantedBy=multi-user.target

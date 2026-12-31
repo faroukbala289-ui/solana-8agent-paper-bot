@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Solana 8-Agent Paper Bot — Dashboard Temps Réel</title>
+  <style>
+    :root {
+      --bg: #0b101b;
+      --panel: #131b2e;
+      --panel-2: #19233b;
+      --border: #253352;
+      --text: #e6edf7;
+      --muted: #8b9bb4;
+      --green: #22c55e;
+      --red: #ef4444;
+      --amber: #f59e0b;
+      --cyan: #06b6d4;
+      --purple: #a855f7;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    .container { max-width: 1280px; margin: 0 auto; padding: 24px 18px 48px; }
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 12px; margin-bottom: 22px; padding-bottom: 16px; border-bottom: 1px solid var(--border);
+    }
+    h1 { margin: 0; font-size: 1.45rem; letter-spacing: -0.02em; }
+    .subtitle { color: var(--muted); font-size: 0.88rem; margin-top: 4px; }
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; }
+    .badge {
+      padding: 5px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 600;
+      border: 1px solid var(--border); background: var(--panel);
+    }
+    .badge.live { color: var(--green); border-color: rgba(34, 197, 94, 0.4); }
+    .badge.paper { color: var(--cyan); border-color: rgba(6, 182, 212, 0.4); }
+    .badge.warn { color: var(--amber); border-color: rgba(245, 158, 11, 0.4); }
+
+    .grid-kpi {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+      gap: 12px; margin-bottom: 20px;
+    }
+    .card {
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 12px; padding: 14px 16px;
+    }
+    .kpi-label { font-size: 0.78rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .kpi-value { font-size: 1.45rem; font-weight: 700; margin-top: 6px; }
+    .kpi-sub { font-size: 0.8rem; color: var(--muted); margin-top: 3px; }
+    .pos { color: var(--green); }
+    .neg { color: var(--red); }
+
+    .two-col { display: grid; grid-template-columns: 1.35fr 1fr; gap: 16px; margin-bottom: 20px; }
+    @media (max-width: 960px) { .two-col { grid-template-columns: 1fr; } }
+
+    h2 { margin: 0 0 12px; font-size: 1.02rem; color: #f1f5f9; }
+    .agents-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+      gap: 10px;
+    }
+    .agent-box {
+      background: var(--panel-2); border: 1px solid var(--border);
+      border-radius: 10px; padding: 10px 11px;
+    }
+    .agent-name { font-weight: 700; font-size: 0.86rem; color: var(--cyan); }
+    .agent-desc { font-size: 0.76rem; color: var(--muted); margin-top: 4px; }
+
+    svg#equityChart { width: 100%; height: 220px; display: block; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+    th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; font-size: 0.76rem; text-transform: uppercase; }
+    tr:last-child td { border-bottom: none; }
+    .table-wrap { overflow-x: auto; }
+    a { color: var(--cyan); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    .events-list { max-height: 360px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+    .event-row {
+      background: var(--panel-2); border-left: 3px solid var(--cyan);
+      padding: 8px 10px; border-radius: 6px; font-size: 0.82rem;
+    }
+    .event-row.WARN { border-left-color: var(--amber); }
+    .event-row.ERROR { border-left-color: var(--red); }
+    .event-meta { font-size: 0.74rem; color: var(--muted); margin-bottom: 2px; }
+    .empty { color: var(--muted); font-size: 0.85rem; padding: 10px 0; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Solana 8-Agent Paper Trading Bot</h1>
+        <div class="subtitle">
+          100 % déterministe · Données réelles DexScreener &amp; RugCheck · Argent fictif (Paper Trading)
+        </div>
+      </div>
+      <div class="badges">
+        <span class="badge live" id="syncBadge">Chargement...</span>
+        <span class="badge paper">Mode Paper ($200 fictifs)</span>
+        <span class="badge warn" id="frictionBadge">Friction réaliste ON</span>
+      </div>
+    </header>
+
+    <section class="grid-kpi">
+      <div class="card">
+        <div class="kpi-label">Équité Totale</div>
+        <div class="kpi-value" id="kpiEquity">$200.00</div>
+        <div class="kpi-sub" id="kpiMultiplier">Multiplicateur: 1.00x · Cash: $200.00</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">PnL Net</div>
+        <div class="kpi-value" id="kpiPnl">$0.00</div>
+        <div class="kpi-sub" id="kpiPnlPct">0.00 % depuis le départ</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Win Rate</div>
+        <div class="kpi-value" id="kpiWinRate">0.0 %</div>
+        <div class="kpi-sub" id="kpiTradesCount">0 gains / 0 pertes</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Asymétrie (Gain / Perte)</div>
+        <div class="kpi-value" id="kpiAsymmetry">0.00x</div>
+        <div class="kpi-sub" id="kpiAvgWinLoss">Moy: +$0.00 / -$0.00</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Rug Pulls Bloqués</div>
+        <div class="kpi-value pos" id="kpiRugs">0</div>
+        <div class="kpi-sub">0 $ perdus sur ces paires</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Activité Scanner</div>
+        <div class="kpi-value" id="kpiScanned">0</div>
+        <div class="kpi-sub" id="kpiCycles">0 cycles exécutés</div>
+      </div>
+    </section>
+
+    <section class="two-col">
+      <div class="card">
+        <h2>Courbe d'équité ($ USD)</h2>
+        <svg id="equityChart" viewBox="0 0 640 220" preserveAspectRatio="none"></svg>
+      </div>
+      <div class="card">
+        <h2>Architecture des 8 Agents Déterministes</h2>
+        <div class="agents-grid">
+          <div class="agent-box"><div class="agent-name">1. Scanner</div><div class="agent-desc">Nouvelles paires Solana via DexScreener</div></div>
+          <div class="agent-box"><div class="agent-name">2. Volume</div><div class="agent-desc">Pics 5m &amp; ratio achats/ventes</div></div>
+          <div class="agent-box"><div class="agent-name">3. Rug-Check</div><div class="agent-desc">Filtre RugCheck.xyz &amp; anti-honeypot</div></div>
+          <div class="agent-box"><div class="agent-name">4. Sizer</div><div class="agent-desc">Cap strict à 20 % du capital/trade</div></div>
+          <div class="agent-box"><div class="agent-name">5. Executor</div><div class="agent-desc">Simulation slippage, frais DEX &amp; gas</div></div>
+          <div class="agent-box"><div class="agent-name">6. RiskGuardian</div><div class="agent-desc">Stop-loss -18 %, trailing &amp; TP</div></div>
+          <div class="agent-box"><div class="agent-name">7. Ledger</div><div class="agent-desc">Persistance SQLite &amp; métriques</div></div>
+          <div class="agent-box"><div class="agent-name">8. Supervisor</div><div class="agent-desc">Orchestration &amp; coupe-circuit global</div></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" style="margin-bottom: 20px;">
+      <h2>Positions Ouvertes (<span id="openCount">0</span>)</h2>
+      <div class="table-wrap" id="openPositionsWrap"></div>
+    </section>
+
+    <section class="two-col">
+      <div class="card">
+        <h2>Historique des Trades Clôturés (<span id="closedCount">0</span>)</h2>
+        <div class="table-wrap" id="closedTradesWrap"></div>
+      </div>
+      <div class="card">
+        <h2>Journal des 8 Agents en Direct</h2>
+        <div class="events-list" id="eventsList"></div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const fmtUsd = (n) => {
+      const val = Number(n || 0);
+      const sign = val < 0 ? "-" : "";
+      return `${sign}$${Math.abs(val).toFixed(2)}`;
+    };
+    const fmtPrice = (n) => {
+      const val = Number(n || 0);
+      if (val === 0) return "$0";
+      if (val < 0.001) return `$${val.toFixed(8)}`;
+      if (val < 1) return `$${val.toFixed(5)}`;
+      return `$${val.toFixed(2)}`;
+    };
+    const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[c]));
+
+    function renderChart(history, initialCapital) {
+      const svg = document.getElementById("equityChart");
+      const pts = (history && history.length) ? history : [{ equity_usd: initialCapital }];
+      const vals = pts.map(p => Number(p.equity_usd));
+      const minV = Math.min(...vals, initialCapital) * 0.98;
+      const maxV = Math.max(...vals, initialCapital) * 1.02;
+      const span = Math.max(1, maxV - minV);
+      const w = 640, h = 220, pad = 20;
+
+      const coords = vals.map((v, i) => {
+        const x = pts.length === 1 ? w / 2 : pad + (i / (pts.length - 1)) * (w - pad * 2);
+        const y = h - pad - ((v - minV) / span) * (h - pad * 2);
+        return [x.toFixed(1), y.toFixed(1)];
+      });
+
+      const baseY = (h - pad - ((initialCapital - minV) / span) * (h - pad * 2)).toFixed(1);
+      const poly = coords.map(c => c.join(",")).join(" ");
+      const last = vals[vals.length - 1];
+      const stroke = last >= initialCapital ? "#22c55e" : "#ef4444";
+
+      svg.innerHTML = `
+        <line x1="${pad}" y1="${baseY}" x2="${w - pad}" y2="${baseY}" stroke="#334155" stroke-dasharray="4 4" />
+        <polyline fill="none" stroke="${stroke}" stroke-width="2.5" points="${poly}" />
+        <text x="${pad}" y="16" fill="#8b9bb4" font-size="11">Max: ${fmtUsd(maxV)}</text>
+        <text x="${pad}" y="${h - 4}" fill="#8b9bb4" font-size="11">Min: ${fmtUsd(minV)}</text>
+        <text x="${w - 130}" y="16" fill="${stroke}" font-size="12" font-weight="700">Actuel: ${fmtUsd(last)}</text>
+      `;
+    }
+
+    function renderOpenPositions(positions) {
+      const wrap = document.getElementById("openPositionsWrap");
+      document.getElementById("openCount").textContent = positions.length;
+      if (!positions.length) {
+        wrap.innerHTML = `<div class="empty">Aucune position ouverte pour le moment.</div>`;
+        return;
+      }
+      wrap.innerHTML = `
+        <table>
+          <thead>
+            <tr>
+              <th>Token</th><th>DEX</th><th>Entrée</th><th>Actuel</th><th>Investi</th><th>PnL</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${positions.map(p => {
+              const cls = p.unrealized_pnl_usd >= 0 ? "pos" : "neg";
+              return `<tr>
+                <td><a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.symbol)}</a></td>
+                <td>${esc(p.dex_id)}</td>
+                <td>${fmtPrice(p.entry_price_usd)}</td>
+                <td>${fmtPrice(p.current_price_usd)}</td>
+                <td>${fmtUsd(p.invested_usd)}</td>
+                <td class="${cls}">${fmtUsd(p.unrealized_pnl_usd)} (${Number(p.unrealized_pnl_pct).toFixed(1)}%)</td>
+              </tr>`;
+            }).join("")}
+          </tbody>
+        </table>
+      `;
+    }
+
+    function renderClosedTrades(trades) {
+      const wrap = document.getElementById("closedTradesWrap");
+      document.getElementById("closedCount").textContent = trades.length;
+      if (!trades.length) {
+        wrap.innerHTML = `<div class="empty">Aucun trade clôturé pour le moment.</div>`;
+        return;
+      }
+      wrap.innerHTML = `
+        <table>
+          <thead>
+            <tr><th>Token</th><th>Investi</th><th>PnL</th><th>Raison</th></tr>
+          </thead>
+          <tbody>
+            ${trades.slice(0, 30).map(t => {
+              const cls = t.pnl_usd >= 0 ? "pos" : "neg";
+              return `<tr>
+                <td><a href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.symbol)}</a></td>
+                <td>${fmtUsd(t.invested_usd)}</td>
+                <td class="${cls}">${fmtUsd(t.pnl_usd)} (${Number(t.pnl_pct).toFixed(1)}%)</td>
+                <td>${esc(t.exit_reason)}</td>
+              </tr>`;
+            }).join("")}
+          </tbody>
+        </table>
+      `;
+    }
+
+    function renderEvents(events) {
+      const list = document.getElementById("eventsList");
+      if (!events.length) {
+        list.innerHTML = `<div class="empty">En attente du premier cycle...</div>`;
+        return;
+      }
+      list.innerHTML = events.slice(0, 40).map(e => `
+        <div class="event-row ${esc(e.level)}">
+          <div class="event-meta">[${esc(e.agent)}] ${esc(e.action)} · ${esc(e.symbol)} · ${new Date(e.timestamp).toLocaleTimeString()}</div>
+          <div>${esc(e.details)}</div>
+        </div>
+      `).join("");
+    }
+
+    async function loadState() {
+      let data = null;
+      for (const endpoint of ["/api/state", "./data/state.json"]) {
+        try {
+          const res = await fetch(endpoint, { cache: "no-store" });
+          if (res.ok) {
+            data = await res.json();
+            break;
+          }
+        } catch (_) {}
+      }
+      if (!data || !data.summary) return;
+
+      const s = data.summary;
+      document.getElementById("syncBadge").textContent =
+        s.halted ? "HALTE (Coupe-circuit)" : `Actif · MàJ ${new Date(s.updated_at).toLocaleTimeString()}`;
+      document.getElementById("frictionBadge").textContent =
+        s.realistic_friction ? "Friction réaliste ON" : "Mode idéal (0 frais)";
+
+      document.getElementById("kpiEquity").textContent = fmtUsd(s.equity_usd);
+      document.getElementById("kpiMultiplier").textContent =
+        `Multiplicateur: ${Number(s.multiplier).toFixed(2)}x · Cash: ${fmtUsd(s.cash_usd)}`;
+
+      const pnlEl = document.getElementById("kpiPnl");
+      pnlEl.textContent = `${s.net_pnl_usd >= 0 ? "+" : ""}${fmtUsd(s.net_pnl_usd)}`;
+      pnlEl.className = `kpi-value ${s.net_pnl_usd >= 0 ? "pos" : "neg"}`;
+      document.getElementById("kpiPnlPct").textContent = `${Number(s.net_pnl_pct).toFixed(2)} % depuis $${s.initial_capital_usd}`;
+
+      document.getElementById("kpiWinRate").textContent = `${Number(s.win_rate_pct).toFixed(1)} %`;
+      document.getElementById("kpiTradesCount").textContent = `${s.wins_count} gains / ${s.losses_count} pertes`;
+
+      document.getElementById("kpiAsymmetry").textContent = `${Number(s.asymmetry_ratio).toFixed(2)}x`;
+      document.getElementById("kpiAvgWinLoss").textContent =
+        `Moy: +${fmtUsd(s.avg_win_usd)} / -${fmtUsd(s.avg_loss_usd)}`;
+
+      document.getElementById("kpiRugs").textContent = s.rugs_blocked;
+      document.getElementById("kpiScanned").textContent = s.pairs_scanned;
+      document.getElementById("kpiCycles").textContent = `${s.cycles_run} cycles exécutés`;
+
+      renderChart(data.equity_history || [], s.initial_capital_usd);
+      renderOpenPositions(data.open_positions || []);
+      renderClosedTrades(data.closed_trades || []);
+      renderEvents(data.events || []);
+    }
+
+    loadState();
+    setInterval(loadState, 5000);
+  </script>
+</body>
+</html>
