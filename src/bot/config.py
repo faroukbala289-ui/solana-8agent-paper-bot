@@ -60,10 +60,10 @@ class ExecutionConfig:
 
 @dataclass
 class RiskGuardianConfig:
-    stop_loss_pct: float = -0.18
-    take_profit_pct: float = 1.20
-    trailing_activation_pct: float = 0.40
-    trailing_callback_pct: float = 0.20
+    stop_loss_pct: float = -0.25
+    take_profit_pct: float = 0.20
+    trailing_activation_pct: float = 0.15
+    trailing_callback_pct: float = 0.08
     max_hold_minutes: int = 180
 
 

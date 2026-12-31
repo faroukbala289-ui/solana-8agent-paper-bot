@@ -15,7 +15,7 @@ Simulateur de **paper trading (argent fictif)** sur des **données de marché So
 | 3 | `RugCheckAgent` | Interroge `api.rugcheck.xyz` et bloque les tokens à risque (`danger`/`high`), scores élevés ou honeypots (0 vente). |
 | 4 | `SizerAgent` | Applique une gestion stricte du capital : **20 % maximum** de l'équité totale par position, max positions simultanées. |
 | 5 | `ExecutorAgent` | Simule les entrées/sorties avec **friction réaliste** (frais DEX, priority fee Solana, slippage proportionnel à la liquidité). |
-| 6 | `RiskGuardianAgent` | Surveille les positions ouvertes en continu : **Stop-Loss à -18 %**, Take-Profit, Trailing Stop et timeout de stagnation. |
+| 6 | `RiskGuardianAgent` | Surveille les positions ouvertes en continu : **Stop-Loss à -25 %**, Take-Profit (+20 %), Trailing Stop (+15 % / -8 %) et timeout de stagnation. |
 | 7 | `LedgerAgent` | Persiste positions, trades clôturés, événements et courbe d'équité dans SQLite (`data/trading.db`) + snapshot JSON (`docs/data/state.json`). |
 | 8 | `SupervisorAgent` | Orchestre le pipeline complet à chaque cycle et gère le coupe-circuit global (`max_daily_drawdown_pct`). |
 
@@ -82,7 +82,9 @@ solana-bot reset
 Tous les paramètres des 8 agents sont modifiables dans [`config.yaml`](config.yaml) :
 * `portfolio.initial_capital_usd` : capital fictif de départ (`200.0`).
 * `portfolio.max_position_pct` : taille max d'une position (`0.20` = 20 %).
-* `risk_guardian.stop_loss_pct` : stop automatique (`-0.18` = -18 %).
+* `risk_guardian.stop_loss_pct` : stop automatique (`-0.25` = -25 %).
+* `risk_guardian.take_profit_pct` : prise de profit (`0.20` = +20 %).
+* `risk_guardian.trailing_activation_pct` / `trailing_callback_pct` : trailing stop (`0.15` = +15 %, repli `0.08` = 8 %).
 * `execution.realistic_friction` : active (`true`) ou désactive (`false`) la simulation réaliste du slippage, des frais DEX et du priority fee.
 
 ---

@@ -39,10 +39,10 @@ execution:
   max_allowed_slippage_pct: 0.08  # Refuse l'ordre si impact simulé > 8 %
 
 risk_guardian:
-  stop_loss_pct: -0.18            # Stop automatique à -18 %
-  take_profit_pct: 1.20           # Prise de profit cible (+120 %)
-  trailing_activation_pct: 0.40   # Active le trailing stop après +40 %
-  trailing_callback_pct: 0.20     # Sort si repli de 20 % depuis le plus haut
+  stop_loss_pct: -0.25            # Stop automatique à -25 %
+  take_profit_pct: 0.20           # Prise de profit cible (+20 %)
+  trailing_activation_pct: 0.15   # Active le trailing stop après +15 %
+  trailing_callback_pct: 0.08     # Sort si repli de 8 % depuis le plus haut
   max_hold_minutes: 180           # Clôture si stagnation après 3h
 
 runtime:
