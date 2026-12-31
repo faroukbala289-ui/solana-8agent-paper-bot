@@ -248,7 +248,10 @@ class SupervisorAgent:
                 "SELL",
                 pos.symbol,
                 pos.mint,
-                f"{signal.reason} | PnL: ${closed.pnl_usd:+.2f} ({closed.pnl_pct * 100:+.1f}%)",
+                (
+                    f"{signal.reason} | PnL net: ${closed.pnl_usd:+.2f} ({closed.pnl_pct * 100:+.1f}%) "
+                    f"| Frais totaux: ${closed.total_fees_usd:.3f}"
+                ),
                 level=level,
             )
 

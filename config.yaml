@@ -32,9 +32,13 @@ rug_check:
   fail_closed_on_api_error: true  # Par sécurité, bloque si RugCheck est injoignable
 
 execution:
-  realistic_friction: true        # Modélise frais DEX + slippage + priority fee Solana
-  dex_fee_pct: 0.003              # 0,3 % frais AMM/DEX
-  priority_fee_usd: 0.05          # Tip Jito / priority fee simulé par transaction
+  realistic_friction: true        # Modélise gaz Solana + tip Jito + frais DEX + commissions achat/vente + slippage
+  gas_fee_usd: 0.001              # Frais de gaz réseau Solana par transaction
+  priority_fee_usd: 0.05          # Priority fee Solana par transaction (achat & vente)
+  jito_tip_usd: 0.05              # Tip Jito MEV par transaction (achat & vente)
+  dex_fee_pct: 0.003              # 0,3 % frais pool AMM/DEX (achat & vente)
+  buy_commission_pct: 0.01        # 1,0 % commission plateforme à l'achat
+  sell_commission_pct: 0.01       # 1,0 % commission plateforme à la vente
   base_slippage_pct: 0.01         # 1 % slippage de base sur memecoins
   max_allowed_slippage_pct: 0.08  # Refuse l'ordre si impact simulé > 8 %
 

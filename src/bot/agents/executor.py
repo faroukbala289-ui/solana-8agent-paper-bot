@@ -55,9 +55,15 @@ class ExecutorAgent:
                 reason=f"Slippage simulé trop élevé ({slippage * 100:.2f}% > {self._config.max_allowed_slippage_pct * 100:.1f}%)",
             )
 
-        priority_fee = self._config.priority_fee_usd if self._config.realistic_friction else 0.0
-        dex_fee = allocation_usd * self._config.dex_fee_pct if self._config.realistic_friction else 0.0
-        total_fee = round(priority_fee + dex_fee, 4)
+        if self._config.realistic_friction:
+            gas_total = self._config.gas_fee_usd + self._config.priority_fee_usd + self._config.jito_tip_usd
+            dex_fee = allocation_usd * self._config.dex_fee_pct
+            buy_commission = allocation_usd * self._config.buy_commission_pct
+        else:
+            gas_total = 0.0
+            dex_fee = 0.0
+            buy_commission = 0.0
+        total_fee = round(gas_total + dex_fee + buy_commission, 4)
 
         net_invested = allocation_usd - total_fee
         if net_invested <= 0:
@@ -96,7 +102,8 @@ class ExecutorAgent:
             position=position,
             reason=(
                 f"Entrée paper ${allocation_usd:.2f} à ${effective_price:.8f} "
-                f"(slippage {slippage * 100:.2f}%, frais ${total_fee:.3f})"
+                f"(slippage {slippage * 100:.2f}%, gaz/tip ${gas_total:.3f}, "
+                f"DEX ${dex_fee:.3f}, comm. achat ${buy_commission:.3f}, total frais ${total_fee:.3f})"
             ),
         )
 
@@ -113,9 +120,15 @@ class ExecutorAgent:
         effective_exit_price = market_price_usd * (1.0 - slippage)
         after_slippage = position.quantity_tokens * effective_exit_price
 
-        priority_fee = self._config.priority_fee_usd if self._config.realistic_friction else 0.0
-        dex_fee = after_slippage * self._config.dex_fee_pct if self._config.realistic_friction else 0.0
-        exit_fee = round(priority_fee + dex_fee, 4)
+        if self._config.realistic_friction:
+            gas_total = self._config.gas_fee_usd + self._config.priority_fee_usd + self._config.jito_tip_usd
+            dex_fee = after_slippage * self._config.dex_fee_pct
+            sell_commission = after_slippage * self._config.sell_commission_pct
+        else:
+            gas_total = 0.0
+            dex_fee = 0.0
+            sell_commission = 0.0
+        exit_fee = round(gas_total + dex_fee + sell_commission, 4)
 
         proceeds = max(0.0, round(after_slippage - exit_fee, 4))
         return ExitExecution(

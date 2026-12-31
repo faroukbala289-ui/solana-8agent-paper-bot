@@ -239,3 +239,31 @@ def test_risk_guardian_trailing_stop_locks_gains() -> None:
     sig = guardian.evaluate_position(pos, 1.24)
     assert sig.should_exit is True
     assert "TRAILING_STOP" in sig.reason
+
+
+def test_executor_accounts_for_gas_jito_dex_and_buy_sell_commissions() -> None:
+    cfg = ExecutionConfig(
+        realistic_friction=True,
+        gas_fee_usd=0.001,
+        priority_fee_usd=0.05,
+        jito_tip_usd=0.05,
+        dex_fee_pct=0.003,
+        buy_commission_pct=0.01,
+        sell_commission_pct=0.01,
+        base_slippage_pct=0.01,
+        max_allowed_slippage_pct=0.08,
+    )
+    executor = ExecutorAgent(cfg)
+    cand = _make_candidate(price_usd=1.0, liquidity_usd=100_000.0)
+    entry = executor.execute_entry(cand, allocation_usd=40.0)
+    assert entry.success is True
+    assert entry.position is not None
+
+    # Frais achat attendus : 0.001 + 0.05 + 0.05 + 40*(0.003 + 0.01) = 0.101 + 0.52 = 0.621
+    assert abs(entry.position.entry_fee_usd - 0.621) < 1e-4
+
+    exit_exec = executor.execute_exit(entry.position, market_price_usd=1.0, pool_depth_usd=100_000.0)
+    # Frais vente > 0.101 (gaz+priority+jito) + DEX + comm. vente
+    assert exit_exec.exit_fee_usd > 0.55
+    assert exit_exec.proceeds_usd < 40.0
+

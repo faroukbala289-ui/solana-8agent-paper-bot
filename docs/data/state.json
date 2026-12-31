@@ -10,6 +10,7 @@
     "avg_win_usd": 0.0,
     "avg_loss_usd": 0.0,
     "asymmetry_ratio": 0.0,
+    "total_fees_paid_usd": 0.0,
     "rugs_blocked": 0,
     "pairs_scanned": 0,
     "cycles_run": 0,
@@ -22,7 +23,7 @@
     "started_at": "2026-12-31T17:12:46.568747+00:00",
     "updated_at": "2026-12-31T17:12:46.579270+00:00",
     "realistic_friction": true,
-    "stop_loss_pct": -0.18,
+    "stop_loss_pct": -0.25,
     "max_position_pct": 0.2
   },
   "open_positions": [],

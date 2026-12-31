@@ -328,6 +328,9 @@ class LedgerAgent:
         avg_loss = (abs(sum(t.pnl_usd for t in losses)) / len(losses)) if losses else 0.0
         win_rate = (len(wins) / len(closed_trades) * 100.0) if closed_trades else 0.0
         asymmetry = (avg_win / avg_loss) if avg_loss > 0 else (avg_win if avg_win > 0 else 0.0)
+        total_fees_paid = sum(t.total_fees_usd for t in closed_trades) + sum(
+            p.entry_fee_usd for p in open_positions
+        )
 
         with self._connect() as conn:
             ev_rows = conn.execute("SELECT * FROM events ORDER BY id DESC LIMIT 80").fetchall()
@@ -349,6 +352,7 @@ class LedgerAgent:
                 "avg_win_usd": round(avg_win, 2),
                 "avg_loss_usd": round(avg_loss, 2),
                 "asymmetry_ratio": round(asymmetry, 2),
+                "total_fees_paid_usd": round(total_fees_paid, 3),
                 "rugs_blocked": int(self._get_meta("rugs_blocked", "0")),
                 "pairs_scanned": int(self._get_meta("pairs_scanned", "0")),
                 "cycles_run": int(self._get_meta("cycles_run", "0")),
@@ -376,6 +380,7 @@ class LedgerAgent:
                     "current_price_usd": p.current_price_usd,
                     "highest_price_usd": p.highest_price_usd,
                     "invested_usd": round(p.invested_usd, 2),
+                    "entry_fee_usd": round(p.entry_fee_usd, 3),
                     "unrealized_value_usd": round(p.unrealized_value_usd, 2),
                     "unrealized_pnl_usd": round(p.unrealized_pnl_usd, 2),
                     "unrealized_pnl_pct": round(p.unrealized_pnl_pct * 100.0, 2),

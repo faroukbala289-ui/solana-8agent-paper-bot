@@ -139,6 +139,11 @@
         <div class="kpi-value" id="kpiScanned">0</div>
         <div class="kpi-sub" id="kpiCycles">0 cycles exécutés</div>
       </div>
+      <div class="card">
+        <div class="kpi-label">Gaz &amp; Commissions</div>
+        <div class="kpi-value neg" id="kpiFees">$0.00</div>
+        <div class="kpi-sub">Gaz, Jito tip, DEX &amp; comm. A/V</div>
+      </div>
     </section>
 
     <section class="two-col">
@@ -235,7 +240,7 @@
         <table>
           <thead>
             <tr>
-              <th>Token</th><th>DEX</th><th>Entrée</th><th>Actuel</th><th>Investi</th><th>PnL</th>
+              <th>Token</th><th>DEX</th><th>Entrée</th><th>Actuel</th><th>Investi</th><th>Frais achat</th><th>PnL</th>
             </tr>
           </thead>
           <tbody>
@@ -247,6 +252,7 @@
                 <td>${fmtPrice(p.entry_price_usd)}</td>
                 <td>${fmtPrice(p.current_price_usd)}</td>
                 <td>${fmtUsd(p.invested_usd)}</td>
+                <td>$${Number(p.entry_fee_usd || 0).toFixed(3)}</td>
                 <td class="${cls}">${fmtUsd(p.unrealized_pnl_usd)} (${Number(p.unrealized_pnl_pct).toFixed(1)}%)</td>
               </tr>`;
             }).join("")}
@@ -265,7 +271,7 @@
       wrap.innerHTML = `
         <table>
           <thead>
-            <tr><th>Token</th><th>Investi</th><th>PnL</th><th>Raison</th></tr>
+            <tr><th>Token</th><th>Investi</th><th>Frais totaux</th><th>PnL net</th><th>Raison</th></tr>
           </thead>
           <tbody>
             ${trades.slice(0, 30).map(t => {
@@ -273,6 +279,7 @@
               return `<tr>
                 <td><a href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.symbol)}</a></td>
                 <td>${fmtUsd(t.invested_usd)}</td>
+                <td>$${Number(t.total_fees_usd || 0).toFixed(3)}</td>
                 <td class="${cls}">${fmtUsd(t.pnl_usd)} (${Number(t.pnl_pct).toFixed(1)}%)</td>
                 <td>${esc(t.exit_reason)}</td>
               </tr>`;
@@ -334,6 +341,7 @@
       document.getElementById("kpiRugs").textContent = s.rugs_blocked;
       document.getElementById("kpiScanned").textContent = s.pairs_scanned;
       document.getElementById("kpiCycles").textContent = `${s.cycles_run} cycles exécutés`;
+      document.getElementById("kpiFees").textContent = `$${Number(s.total_fees_paid_usd || 0).toFixed(2)}`;
 
       renderChart(data.equity_history || [], s.initial_capital_usd);
       renderOpenPositions(data.open_positions || []);

@@ -52,8 +52,12 @@ class RugCheckConfig:
 @dataclass
 class ExecutionConfig:
     realistic_friction: bool = True
-    dex_fee_pct: float = 0.003
+    gas_fee_usd: float = 0.001
     priority_fee_usd: float = 0.05
+    jito_tip_usd: float = 0.05
+    dex_fee_pct: float = 0.003
+    buy_commission_pct: float = 0.01
+    sell_commission_pct: float = 0.01
     base_slippage_pct: float = 0.01
     max_allowed_slippage_pct: float = 0.08
 
