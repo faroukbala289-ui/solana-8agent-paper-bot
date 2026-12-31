@@ -50,7 +50,7 @@ risk_guardian:
   max_hold_minutes: 180           # Clôture si stagnation après 3h
 
 runtime:
-  poll_interval_seconds: 15
+  poll_interval_seconds: 3
   db_path: "data/trading.db"
   state_json_path: "docs/data/state.json"
   dashboard_host: "0.0.0.0"

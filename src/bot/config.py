@@ -73,7 +73,7 @@ class RiskGuardianConfig:
 
 @dataclass
 class RuntimeConfig:
-    poll_interval_seconds: int = 15
+    poll_interval_seconds: int = 3
     db_path: str = "data/trading.db"
     state_json_path: str = "docs/data/state.json"
     dashboard_host: str = "0.0.0.0"
