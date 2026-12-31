@@ -86,6 +86,7 @@ def main(argv: list[str] | None = None) -> int:
             config.runtime.dashboard_port,
             docs_dir,
             supervisor.ledger,
+            supervisor=supervisor,
         )
         logging.info(
             "Dashboard disponible sur http://%s:%d",
@@ -106,6 +107,7 @@ def main(argv: list[str] | None = None) -> int:
                 config.runtime.dashboard_port,
                 docs_dir,
                 supervisor.ledger,
+                supervisor=supervisor,
             )
             logging.info(
                 "Dashboard temps réel actif sur http://%s:%d",

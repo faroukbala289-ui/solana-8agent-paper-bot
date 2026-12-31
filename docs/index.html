@@ -258,6 +258,33 @@
     .event-row.ERROR { border-left-color: var(--red); }
     .event-meta { font-size: 0.72rem; color: var(--muted); margin-bottom: 3px; display: flex; justify-content: space-between; }
     .empty { color: var(--muted); font-size: 0.85rem; padding: 14px 4px; text-align: center; }
+
+    /* Modal analyse Groq */
+    .btn-ai {
+      cursor: pointer; border: 1px solid rgba(192, 132, 252, 0.48);
+      background: rgba(168, 85, 247, 0.14); color: var(--purple);
+      border-radius: 999px; padding: 3px 10px; font-size: 0.72rem; font-weight: 700;
+      transition: all 0.18s;
+    }
+    .btn-ai:hover { background: rgba(168, 85, 247, 0.28); color: #fff; transform: translateY(-1px); }
+    .modal-backdrop {
+      position: fixed; inset: 0; z-index: 80; display: none;
+      background: rgba(4, 7, 15, 0.78); backdrop-filter: blur(8px);
+      align-items: center; justify-content: center; padding: 18px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-card {
+      width: 100%; max-width: 640px; max-height: 88vh; overflow-y: auto;
+      background: #0f1628; border: 1px solid var(--border-gold);
+      border-radius: 18px; padding: 20px 22px; box-shadow: 0 24px 60px rgba(0,0,0,0.65);
+    }
+    .modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+    .modal-close {
+      cursor: pointer; background: rgba(255,255,255,0.06); border: 1px solid var(--border);
+      color: var(--text); border-radius: 999px; padding: 4px 11px; font-weight: 700;
+    }
+    .risk-list { margin: 8px 0; padding-left: 18px; font-size: 0.84rem; color: #e2e8f0; }
+    .risk-list li { margin-bottom: 5px; }
   </style>
 </head>
 <body>
@@ -680,7 +707,7 @@
         <table>
           <thead>
             <tr>
-              <th>Token</th><th>DEX</th><th>Entrée</th><th>Prix Live</th><th>Investi</th><th>Frais</th><th>PnL Live</th><th>Jauge SL → TP</th>
+              <th>Token</th><th>DEX</th><th>Entrée</th><th>Prix Live</th><th>Investi</th><th>Frais</th><th>PnL Live</th><th>Jauge SL → TP</th><th>IA</th>
             </tr>
           </thead>
           <tbody>
@@ -705,6 +732,7 @@
                   <div class="tp-sl-labels"><span>${effSl.toFixed(0)}%</span><span>${p.partial_tp_taken ? "Trail ∞" : "0%"}</span><span>+${tpDisplay.toFixed(0)}%</span></div>
                   <div class="tp-sl-bar"><div class="tp-sl-marker" style="left:${posPct.toFixed(1)}%;"></div></div>
                 </td>
+                <td><button class="btn-ai" type="button" onclick="analyzeToken('${esc(p.mint)}','${esc(p.symbol)}')">🤖 Analyser</button></td>
               </tr>`;
             }).join("")}
           </tbody>
@@ -736,7 +764,7 @@
         <table>
           <thead>
             <tr>
-              <th>Token</th><th>DEX</th><th>Prix Live</th><th>Var 5m</th><th>Var 1h</th><th>Vol 5m</th><th>Achats / Ventes</th><th>FDV / Liq</th>
+              <th>Token</th><th>DEX</th><th>Prix Live</th><th>Var 5m</th><th>Var 1h</th><th>Vol 5m</th><th>Achats / Ventes</th><th>FDV / Liq</th><th>IA Groq</th>
             </tr>
           </thead>
           <tbody>
@@ -756,6 +784,7 @@
                   <div class="bs-bar"><div class="bs-fill" style="width:${buyPct}%;"></div></div>
                 </td>
                 <td>${fmtCompact(r.fdv_usd)} / ${r.liquidity_usd ? fmtCompact(r.liquidity_usd) : "Pre-bond"}</td>
+                <td><button class="btn-ai" type="button" onclick="analyzeToken('${esc(r.mint)}','${esc(r.symbol)}')">🤖 Analyser</button></td>
               </tr>`;
             }).join("")}
           </tbody>
@@ -912,6 +941,79 @@
 
     loadState();
     setInterval(loadState, 3000);
+
+    async function analyzeToken(mint, symbol) {
+      const modal = document.getElementById("analyzeModal");
+      const title = document.getElementById("analyzeTitle");
+      const body = document.getElementById("analyzeBody");
+      title.textContent = `🤖 Analyse Groq & RugCheck — ${symbol}`;
+      body.innerHTML = `<div class="empty">Interrogation en direct de DexScreener, RugCheck et Groq (${esc(mint)})...</div>`;
+      modal.classList.add("open");
+
+      try {
+        const res = await fetch(`./api/analyze?mint=${encodeURIComponent(mint)}`, { cache: "no-store" });
+        const d = await res.json();
+        if (!res.ok || d.error) {
+          body.innerHTML = `<div class="neg">${esc(d.error || "Erreur lors de l'analyse.")}</div>`;
+          return;
+        }
+        const m = d.market || {};
+        const r = d.rugcheck || {};
+        const g = d.groq || {};
+        const vCls = g.verdict === "SAIN" ? "arrow-up" : (g.verdict === "RISQUÉ" ? "arrow-down" : "arrow-flat");
+        const rugPill = r.passed ? `<span class="arrow-pill arrow-up">PASS</span>` : `<span class="arrow-pill arrow-down">BLOQUÉ</span>`;
+        const risksHtml = (r.risks || []).length
+          ? `<ul class="risk-list">${r.risks.map(x => `<li><strong>[${esc(x.level)}]</strong> ${esc(x.name)} ${x.value ? "(" + esc(x.value) + ")" : ""}</li>`).join("")}</ul>`
+          : `<div class="kpi-sub">Aucune alerte critique sur RugCheck.</div>`;
+        const groqRisks = (g.principaux_risques || []).length
+          ? `<ul class="risk-list">${g.principaux_risques.map(x => `<li>${esc(x)}</li>`).join("")}</ul>`
+          : "";
+
+        body.innerHTML = `
+          <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+            ${rugPill}
+            <span class="badge">Score Rug: ${r.score_normalised}/100</span>
+            <span class="badge">Top 10 Holders: ${Number(r.top10_holders_pct || 0).toFixed(1)}%</span>
+            <span class="badge">FDV/Liq: ${m.fdv_to_liq_ratio ? m.fdv_to_liq_ratio + "x" : "N/A"}</span>
+            <span class="badge">Âge: ${m.age_minutes ?? "?"} min</span>
+          </div>
+          <div class="card" style="margin-bottom:12px; padding:12px;">
+            <div class="kpi-label">Verdict RugCheck</div>
+            <div style="margin-top:4px; font-weight:600;">${esc(r.reason)}</div>
+            ${risksHtml}
+          </div>
+          <div class="card" style="border-color: rgba(192, 132, 252, 0.5); padding:14px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+              <span class="kpi-label" style="color:var(--purple);">Analyse du chemin — Groq (${esc(g.model || "IA")})</span>
+              ${g.verdict ? `<span class="arrow-pill ${vCls}">${esc(g.verdict)} · Risque ${esc(g.score_risque_sur_10)}/10</span>` : ""}
+            </div>
+            ${g.error ? `<div class="neg">${esc(g.error)}</div>` : `
+              <p style="margin:6px 0; font-size:0.87rem;">${esc(g.analyse_chemin || "")}</p>
+              ${groqRisks}
+              <div style="margin-top:10px; padding:8px 10px; border-radius:8px; background:rgba(245,201,107,0.1); border:1px solid var(--border-gold); font-size:0.84rem;">
+                <strong style="color:var(--gold);">Conseil :</strong> ${esc(g.conseil || "")}
+              </div>
+            `}
+          </div>
+        `;
+      } catch (err) {
+        body.innerHTML = `<div class="neg">Erreur réseau: ${esc(err)}</div>`;
+      }
+    }
+
+    function closeAnalyzeModal() {
+      document.getElementById("analyzeModal").classList.remove("open");
+    }
   </script>
+
+  <div class="modal-backdrop" id="analyzeModal" onclick="if(event.target===this) closeAnalyzeModal()">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="analyzeTitle">🤖 Analyse Groq</h2>
+        <button class="modal-close" type="button" onclick="closeAnalyzeModal()">✕ Fermer</button>
+      </div>
+      <div id="analyzeBody"></div>
+    </div>
+  </div>
 </body>
 </html>
