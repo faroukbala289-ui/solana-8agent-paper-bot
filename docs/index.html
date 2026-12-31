@@ -298,7 +298,7 @@
 
     async function loadState() {
       let data = null;
-      for (const endpoint of ["/api/state", "./data/state.json"]) {
+      for (const endpoint of ["./api/state", "/api/state", "./data/state.json"]) {
         try {
           const res = await fetch(endpoint, { cache: "no-store" });
           if (res.ok) {
