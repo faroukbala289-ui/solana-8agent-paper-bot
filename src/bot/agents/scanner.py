@@ -13,6 +13,7 @@ from bot.models import TokenCandidate
 class ScanBatch:
     total_discovered: int
     candidates: list[TokenCandidate]
+    all_pairs: list[TokenCandidate]
     filtered_out: list[tuple[str, str, str]]  # (mint, symbol, reason)
 
 
@@ -47,6 +48,7 @@ class ScannerAgent:
         return ScanBatch(
             total_discovered=len(pairs),
             candidates=candidates,
+            all_pairs=pairs,
             filtered_out=filtered_out,
         )
 

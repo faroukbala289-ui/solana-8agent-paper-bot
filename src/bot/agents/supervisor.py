@@ -70,6 +70,8 @@ class SupervisorAgent:
             initial_capital_usd=config.portfolio.initial_capital_usd,
             realistic_friction=config.execution.realistic_friction,
             stop_loss_pct=config.risk_guardian.stop_loss_pct,
+            take_profit_pct=config.risk_guardian.take_profit_pct,
+            trailing_activation_pct=config.risk_guardian.trailing_activation_pct,
             max_position_pct=config.portfolio.max_position_pct,
             ai_enabled=self.narrative_ai.is_active,
             ai_model=self.groq_client.model,
@@ -135,6 +137,30 @@ class SupervisorAgent:
             scan_batch = self.scanner.scan(open_mints=open_mints, cooldown_mints=cooldown_mints, now_ms=now_ms)
             scanned_count = scan_batch.total_discovered
             passed_scanner = len(scan_batch.candidates)
+
+            radar_source = scan_batch.all_pairs or scan_batch.candidates
+            if radar_source:
+                radar_sorted = sorted(radar_source, key=lambda c: c.volume_m5_usd, reverse=True)[:12]
+                self.ledger.set_market_radar(
+                    [
+                        {
+                            "mint": c.mint,
+                            "symbol": c.symbol,
+                            "name": c.name,
+                            "dex_id": c.dex_id,
+                            "url": c.url,
+                            "price_usd": c.price_usd,
+                            "fdv_usd": round(c.fdv_usd, 0),
+                            "liquidity_usd": round(c.liquidity_usd, 0) if c.liquidity_usd is not None else None,
+                            "volume_m5_usd": round(c.volume_m5_usd, 0),
+                            "buys_m5": c.buys_m5,
+                            "sells_m5": c.sells_m5,
+                            "price_change_m5_pct": round(c.price_change_m5_pct, 2),
+                            "price_change_h1_pct": round(c.price_change_h1_pct, 2),
+                        }
+                        for c in radar_sorted
+                    ]
+                )
 
             if scanned_count > 0:
                 self._emit(

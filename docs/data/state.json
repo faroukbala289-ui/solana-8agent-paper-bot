@@ -27,10 +27,14 @@
     "updated_at": "2026-12-31T17:12:46.579270+00:00",
     "realistic_friction": true,
     "stop_loss_pct": -0.25,
+    "take_profit_pct": 0.2,
+    "trailing_activation_pct": 0.15,
     "max_position_pct": 0.2
   },
   "open_positions": [],
   "closed_trades": [],
   "events": [],
+  "important_events": [],
+  "market_radar": [],
   "equity_history": []
 }

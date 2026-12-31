@@ -22,6 +22,8 @@ class LedgerAgent:
         initial_capital_usd: float,
         realistic_friction: bool = True,
         stop_loss_pct: float = -0.25,
+        take_profit_pct: float = 0.20,
+        trailing_activation_pct: float = 0.15,
         max_position_pct: float = 0.20,
         ai_enabled: bool = False,
         ai_model: str = "qwen/qwen3.8-27b",
@@ -31,6 +33,8 @@ class LedgerAgent:
         self._initial_capital = float(initial_capital_usd)
         self._realistic_friction = realistic_friction
         self._stop_loss_pct = stop_loss_pct
+        self._take_profit_pct = take_profit_pct
+        self._trailing_activation_pct = trailing_activation_pct
         self._max_position_pct = max_position_pct
         self._ai_enabled = ai_enabled
         self._ai_model = ai_model
@@ -121,6 +125,7 @@ class LedgerAgent:
                 "cycles_run": "0",
                 "halted": "0",
                 "halt_reason": "",
+                "market_radar": "[]",
             }
             for key, val in defaults.items():
                 conn.execute("INSERT OR IGNORE INTO meta (key, value) VALUES (?, ?)", (key, val))
@@ -167,6 +172,9 @@ class LedgerAgent:
 
     def increment_ai_vetoes(self) -> int:
         return self._increment_meta("ai_vetoes", 1)
+
+    def set_market_radar(self, items: list[dict[str, Any]]) -> None:
+        self._set_meta("market_radar", json.dumps(items[:15], ensure_ascii=False))
 
     def log_event(self, event: AgentEvent) -> None:
         with self._connect() as conn:
@@ -342,11 +350,18 @@ class LedgerAgent:
 
         with self._connect() as conn:
             ev_rows = conn.execute("SELECT * FROM events ORDER BY id DESC LIMIT 80").fetchall()
+            imp_rows = conn.execute(
+                "SELECT * FROM events WHERE action != 'SCAN' ORDER BY id DESC LIMIT 60"
+            ).fetchall()
             eq_rows = conn.execute(
                 "SELECT timestamp, equity_usd, cash_usd, open_positions FROM equity_history ORDER BY id DESC LIMIT 200"
             ).fetchall()
 
         halted, halt_reason = self.is_halted()
+        try:
+            market_radar = json.loads(self._get_meta("market_radar", "[]"))
+        except ValueError:
+            market_radar = []
 
         return {
             "summary": {
@@ -377,6 +392,8 @@ class LedgerAgent:
                 "updated_at": utc_now_iso(),
                 "realistic_friction": self._realistic_friction,
                 "stop_loss_pct": self._stop_loss_pct,
+                "take_profit_pct": self._take_profit_pct,
+                "trailing_activation_pct": self._trailing_activation_pct,
                 "max_position_pct": self._max_position_pct,
             },
             "open_positions": [
@@ -421,6 +438,8 @@ class LedgerAgent:
                 for t in closed_trades
             ],
             "events": [dict(r) for r in ev_rows],
+            "important_events": [dict(r) for r in imp_rows],
+            "market_radar": market_radar,
             "equity_history": [dict(r) for r in reversed(eq_rows)],
         }
 
@@ -450,4 +469,5 @@ class LedgerAgent:
         self._set_meta("cycles_run", "0")
         self._set_meta("halted", "0")
         self._set_meta("halt_reason", "")
+        self._set_meta("market_radar", "[]")
         self.export_snapshot()

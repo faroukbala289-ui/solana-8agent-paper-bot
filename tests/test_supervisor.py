@@ -122,3 +122,5 @@ def test_full_supervisor_cycle_entry_rug_block_and_exit(tmp_path: Path) -> None:
     assert exported["summary"]["rugs_blocked"] == 1
     assert exported["summary"]["closed_count"] == 1
     assert exported["summary"]["cycles_run"] == 2
+    assert len(exported["market_radar"]) >= 1
+    assert any(ev["action"] != "SCAN" for ev in exported["important_events"])
