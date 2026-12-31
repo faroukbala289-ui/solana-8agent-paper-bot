@@ -5,7 +5,10 @@ Wants=network-online.target
 
 [Service]
 Type=simple
+User=ubuntu
+Group=ubuntu
 WorkingDirectory=/opt/solana-8agent-paper-bot
+EnvironmentFile=-/opt/solana-8agent-paper-bot/.env
 ExecStart=/opt/solana-8agent-paper-bot/.venv/bin/solana-bot run
 Restart=always
 RestartSec=5

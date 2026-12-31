@@ -36,10 +36,23 @@ class TokenCandidate:
     price_change_h1_pct: float
     pair_created_at_ms: int | None
     age_minutes: float | None = None
+    websites: list[str] = field(default_factory=list)
+    socials: list[str] = field(default_factory=list)
 
     @property
     def is_prebond_pumpfun(self) -> bool:
         return self.dex_id == "pumpfun" and self.liquidity_usd is None
+
+
+@dataclass
+class NarrativeDecision:
+    """Résultat de l'analyse sémantique / anti-scam par Groq IA."""
+
+    passed: bool
+    narrative_score: int
+    confidence: int
+    used_ai: bool
+    reason: str
 
 
 @dataclass

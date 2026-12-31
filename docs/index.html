@@ -96,15 +96,16 @@
   <div class="container">
     <header>
       <div>
-        <h1>Solana 8-Agent Paper Trading Bot</h1>
+        <h1>Solana Hybride Paper Trading Bot</h1>
         <div class="subtitle">
-          100 % déterministe · Données réelles DexScreener &amp; RugCheck · Argent fictif (Paper Trading)
+          Mode Hybride : 8 Agents Déterministes + Agent 9 Groq IA · Données réelles DexScreener &amp; RugCheck
         </div>
       </div>
       <div class="badges">
         <span class="badge live" id="syncBadge">Chargement...</span>
         <span class="badge paper">Mode Paper ($200 fictifs)</span>
         <span class="badge warn" id="frictionBadge">Friction réaliste ON</span>
+        <span class="badge" id="aiBadge">Groq IA: en attente clé</span>
       </div>
     </header>
 
@@ -135,6 +136,11 @@
         <div class="kpi-sub">0 $ perdus sur ces paires</div>
       </div>
       <div class="card">
+        <div class="kpi-label">Veto Groq IA</div>
+        <div class="kpi-value" style="color: var(--purple);" id="kpiAiVetoes">0</div>
+        <div class="kpi-sub" id="kpiAiSub">Filtre narratif &amp; anti-scam</div>
+      </div>
+      <div class="card">
         <div class="kpi-label">Activité Scanner</div>
         <div class="kpi-value" id="kpiScanned">0</div>
         <div class="kpi-sub" id="kpiCycles">0 cycles exécutés</div>
@@ -152,7 +158,7 @@
         <svg id="equityChart" viewBox="0 0 640 220" preserveAspectRatio="none"></svg>
       </div>
       <div class="card">
-        <h2>Architecture des 8 Agents Déterministes</h2>
+        <h2>Architecture Hybride (8 Déterministes + Groq IA)</h2>
         <div class="agents-grid">
           <div class="agent-box"><div class="agent-name">1. Scanner</div><div class="agent-desc">Nouvelles paires Solana via DexScreener</div></div>
           <div class="agent-box"><div class="agent-name">2. Volume</div><div class="agent-desc">Pics 5m &amp; ratio achats/ventes</div></div>
@@ -162,6 +168,7 @@
           <div class="agent-box"><div class="agent-name">6. RiskGuardian</div><div class="agent-desc">Stop-loss -25 %, trailing (+15%/-8%) &amp; TP +20%</div></div>
           <div class="agent-box"><div class="agent-name">7. Ledger</div><div class="agent-desc">Persistance SQLite &amp; métriques</div></div>
           <div class="agent-box"><div class="agent-name">8. Supervisor</div><div class="agent-desc">Orchestration &amp; coupe-circuit global</div></div>
+          <div class="agent-box" style="border-color: rgba(168, 85, 247, 0.5);"><div class="agent-name" style="color: var(--purple);">9. NarrativeAI (Groq)</div><div class="agent-desc">Veto sémantique anti-scam ultra-rapide</div></div>
         </div>
       </div>
     </section>
@@ -321,6 +328,15 @@
         s.halted ? "HALTE (Coupe-circuit)" : `Actif · MàJ ${new Date(s.updated_at).toLocaleTimeString()}`;
       document.getElementById("frictionBadge").textContent =
         s.realistic_friction ? "Friction réaliste ON" : "Mode idéal (0 frais)";
+      const aiBadge = document.getElementById("aiBadge");
+      if (s.ai_enabled) {
+        aiBadge.textContent = `Groq IA ACTIF (${s.ai_model || "llama"})`;
+        aiBadge.style.color = "var(--purple)";
+        aiBadge.style.borderColor = "rgba(168, 85, 247, 0.5)";
+      } else {
+        aiBadge.textContent = "Groq IA: clé manquante (mode déterministe)";
+        aiBadge.style.color = "var(--muted)";
+      }
 
       document.getElementById("kpiEquity").textContent = fmtUsd(s.equity_usd);
       document.getElementById("kpiMultiplier").textContent =
@@ -339,6 +355,8 @@
         `Moy: +${fmtUsd(s.avg_win_usd)} / -${fmtUsd(s.avg_loss_usd)}`;
 
       document.getElementById("kpiRugs").textContent = s.rugs_blocked;
+      document.getElementById("kpiAiVetoes").textContent = s.ai_vetoes || 0;
+      document.getElementById("kpiAiSub").textContent = s.ai_enabled ? `Modèle: ${s.ai_model || "groq"}` : "En attente de GROQ_API_KEY";
       document.getElementById("kpiScanned").textContent = s.pairs_scanned;
       document.getElementById("kpiCycles").textContent = `${s.cycles_run} cycles exécutés`;
       document.getElementById("kpiFees").textContent = `$${Number(s.total_fees_paid_usd || 0).toFixed(2)}`;

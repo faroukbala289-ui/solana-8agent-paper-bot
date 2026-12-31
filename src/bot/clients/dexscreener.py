@@ -119,6 +119,18 @@ class DexScreenerClient:
         if isinstance(created_ms, (int, float)) and created_ms > 0:
             age_minutes = max(0.0, (now_ms - int(created_ms)) / 60_000.0)
 
+        info = raw.get("info") or {}
+        websites = [
+            str(w.get("url"))
+            for w in (info.get("websites") or [])
+            if isinstance(w, dict) and w.get("url")
+        ]
+        socials = [
+            f"{s.get('type', 'social')}:{s.get('url')}"
+            for s in (info.get("socials") or [])
+            if isinstance(s, dict) and s.get("url")
+        ]
+
         return TokenCandidate(
             mint=mint,
             symbol=str(base.get("symbol") or "UNKNOWN"),
@@ -141,4 +153,6 @@ class DexScreenerClient:
             price_change_h1_pct=float(chg.get("h1") or 0.0),
             pair_created_at_ms=int(created_ms) if isinstance(created_ms, (int, float)) else None,
             age_minutes=age_minutes,
+            websites=websites,
+            socials=socials,
         )

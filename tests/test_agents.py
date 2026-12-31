@@ -9,14 +9,17 @@ from datetime import datetime, timedelta, timezone
 import httpx
 
 from bot.agents.executor import ExecutorAgent
+from bot.agents.narrative_ai import NarrativeAIAgent
 from bot.agents.risk_guardian import RiskGuardianAgent
 from bot.agents.rug_check import RugCheckAgent
 from bot.agents.scanner import ScannerAgent
 from bot.agents.sizer import SizerAgent
 from bot.agents.volume_momentum import VolumeMomentumAgent
 from bot.clients.dexscreener import DexScreenerClient
+from bot.clients.groq import GroqClient
 from bot.clients.rugcheck import RugCheckClient
 from bot.config import (
+    AINarrativeConfig,
     ExecutionConfig,
     PortfolioConfig,
     RiskGuardianConfig,
@@ -24,7 +27,7 @@ from bot.config import (
     ScannerConfig,
     VolumeMomentumConfig,
 )
-from bot.models import PaperPosition, TokenCandidate
+from bot.models import MomentumSignal, PaperPosition, RugCheckReport, TokenCandidate
 
 
 def _make_candidate(**overrides) -> TokenCandidate:
@@ -266,4 +269,48 @@ def test_executor_accounts_for_gas_jito_dex_and_buy_sell_commissions() -> None:
     # Frais vente > 0.101 (gaz+priority+jito) + DEX + comm. vente
     assert exit_exec.exit_fee_usd > 0.55
     assert exit_exec.proceeds_usd < 40.0
+
+
+def test_narrative_ai_groq_veto_and_fallback() -> None:
+    cand = _make_candidate(symbol="SCAM", name="Fake Free AirDrop")
+    mom = MomentumSignal(passed=True, spike_ratio=4.0, buy_sell_ratio=2.0, reason="OK")
+    rug = RugCheckReport(mint=cand.mint, passed=True, score=1, score_normalised=1, lp_locked_pct=100.0)
+
+    # 1. Sans clé API -> mode déterministe (fail-open)
+    no_key = NarrativeAIAgent(GroqClient(api_key=""), AINarrativeConfig(enabled=True))
+    res_no_key = no_key.evaluate(cand, mom, rug)
+    assert res_no_key.passed is True
+    assert res_no_key.used_ai is False
+
+    # 2. Avec réponse Groq VETO
+    def veto_handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {
+                            "content": json.dumps(
+                                {
+                                    "decision": "VETO",
+                                    "narrative_score": 2,
+                                    "confidence": 92,
+                                    "reason": "Nom typique d'arnaque airdrop",
+                                }
+                            )
+                        }
+                    }
+                ]
+            },
+        )
+
+    groq_veto = GroqClient(
+        api_key="gsk_test_123",
+        http_client=httpx.Client(transport=httpx.MockTransport(veto_handler)),
+    )
+    agent_veto = NarrativeAIAgent(groq_veto, AINarrativeConfig(enabled=True, min_narrative_score=4))
+    res_veto = agent_veto.evaluate(cand, mom, rug)
+    assert res_veto.passed is False
+    assert res_veto.used_ai is True
+    assert res_veto.narrative_score == 2
 

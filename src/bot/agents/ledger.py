@@ -21,8 +21,10 @@ class LedgerAgent:
         state_json_path: str | Path,
         initial_capital_usd: float,
         realistic_friction: bool = True,
-        stop_loss_pct: float = -0.18,
+        stop_loss_pct: float = -0.25,
         max_position_pct: float = 0.20,
+        ai_enabled: bool = False,
+        ai_model: str = "llama-3.3-70b-versatile",
     ) -> None:
         self._db_path = Path(db_path)
         self._state_json_path = Path(state_json_path)
@@ -30,6 +32,8 @@ class LedgerAgent:
         self._realistic_friction = realistic_friction
         self._stop_loss_pct = stop_loss_pct
         self._max_position_pct = max_position_pct
+        self._ai_enabled = ai_enabled
+        self._ai_model = ai_model
 
         self._db_path.parent.mkdir(parents=True, exist_ok=True)
         self._state_json_path.parent.mkdir(parents=True, exist_ok=True)
@@ -112,6 +116,7 @@ class LedgerAgent:
                 "cash_usd": str(self._initial_capital),
                 "started_at": utc_now_iso(),
                 "rugs_blocked": "0",
+                "ai_vetoes": "0",
                 "pairs_scanned": "0",
                 "cycles_run": "0",
                 "halted": "0",
@@ -159,6 +164,9 @@ class LedgerAgent:
 
     def increment_rugs_blocked(self) -> int:
         return self._increment_meta("rugs_blocked", 1)
+
+    def increment_ai_vetoes(self) -> int:
+        return self._increment_meta("ai_vetoes", 1)
 
     def log_event(self, event: AgentEvent) -> None:
         with self._connect() as conn:
@@ -354,6 +362,9 @@ class LedgerAgent:
                 "asymmetry_ratio": round(asymmetry, 2),
                 "total_fees_paid_usd": round(total_fees_paid, 3),
                 "rugs_blocked": int(self._get_meta("rugs_blocked", "0")),
+                "ai_vetoes": int(self._get_meta("ai_vetoes", "0")),
+                "ai_enabled": self._ai_enabled,
+                "ai_model": self._ai_model,
                 "pairs_scanned": int(self._get_meta("pairs_scanned", "0")),
                 "cycles_run": int(self._get_meta("cycles_run", "0")),
                 "open_count": len(open_positions),
@@ -434,6 +445,7 @@ class LedgerAgent:
         self._set_meta("cash_usd", str(self._initial_capital))
         self._set_meta("started_at", utc_now_iso())
         self._set_meta("rugs_blocked", "0")
+        self._set_meta("ai_vetoes", "0")
         self._set_meta("pairs_scanned", "0")
         self._set_meta("cycles_run", "0")
         self._set_meta("halted", "0")

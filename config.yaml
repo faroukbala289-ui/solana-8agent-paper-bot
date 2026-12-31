@@ -49,6 +49,14 @@ risk_guardian:
   trailing_callback_pct: 0.08     # Sort si repli de 8 % depuis le plus haut
   max_hold_minutes: 180           # Clôture si stagnation après 3h
 
+ai_narrative:
+  enabled: true                   # Agent 9 hybride : actif dès que GROQ_API_KEY est définie
+  provider: "groq"
+  model: "llama-3.3-70b-versatile"
+  min_narrative_score: 4          # Bloque (VETO) si note < 4/10
+  timeout_seconds: 4.0
+  fail_open: true                 # Continue en mode déterministe si l'API Groq ne répond pas
+
 runtime:
   poll_interval_seconds: 3
   db_path: "data/trading.db"

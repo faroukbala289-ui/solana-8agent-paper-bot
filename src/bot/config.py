@@ -72,6 +72,17 @@ class RiskGuardianConfig:
 
 
 @dataclass
+class AINarrativeConfig:
+    enabled: bool = True
+    provider: str = "groq"
+    model: str = "llama-3.3-70b-versatile"
+    min_narrative_score: int = 4
+    timeout_seconds: float = 4.0
+    fail_open: bool = True
+    api_key: str = ""
+
+
+@dataclass
 class RuntimeConfig:
     poll_interval_seconds: int = 3
     db_path: str = "data/trading.db"
@@ -88,6 +99,7 @@ class BotConfig:
     rug_check: RugCheckConfig = field(default_factory=RugCheckConfig)
     execution: ExecutionConfig = field(default_factory=ExecutionConfig)
     risk_guardian: RiskGuardianConfig = field(default_factory=RiskGuardianConfig)
+    ai_narrative: AINarrativeConfig = field(default_factory=AINarrativeConfig)
     runtime: RuntimeConfig = field(default_factory=RuntimeConfig)
 
 
@@ -114,8 +126,14 @@ def load_config(path: str | Path | None = None) -> BotConfig:
         rug_check=_merge_dataclass(RugCheckConfig, raw.get("rug_check")),
         execution=_merge_dataclass(ExecutionConfig, raw.get("execution")),
         risk_guardian=_merge_dataclass(RiskGuardianConfig, raw.get("risk_guardian")),
+        ai_narrative=_merge_dataclass(AINarrativeConfig, raw.get("ai_narrative")),
         runtime=_merge_dataclass(RuntimeConfig, raw.get("runtime")),
     )
+
+    if env_groq := os.environ.get("GROQ_API_KEY"):
+        cfg.ai_narrative.api_key = env_groq
+    if env_groq_model := os.environ.get("GROQ_MODEL"):
+        cfg.ai_narrative.model = env_groq_model
 
     if env_db := os.environ.get("BOT_DB_PATH"):
         cfg.runtime.db_path = env_db

@@ -10,12 +10,14 @@ from typing import Any
 
 from bot.agents.executor import ExecutorAgent
 from bot.agents.ledger import LedgerAgent
+from bot.agents.narrative_ai import NarrativeAIAgent
 from bot.agents.risk_guardian import RiskGuardianAgent
 from bot.agents.rug_check import RugCheckAgent
 from bot.agents.scanner import ScannerAgent
 from bot.agents.sizer import SizerAgent
 from bot.agents.volume_momentum import VolumeMomentumAgent
 from bot.clients.dexscreener import DexScreenerClient
+from bot.clients.groq import GroqClient
 from bot.clients.rugcheck import RugCheckClient
 from bot.config import BotConfig
 from bot.models import AgentEvent, utc_now_iso
@@ -43,15 +45,22 @@ class SupervisorAgent:
         config: BotConfig,
         dex_client: DexScreenerClient | None = None,
         rug_client: RugCheckClient | None = None,
+        groq_client: GroqClient | None = None,
         ledger: LedgerAgent | None = None,
     ) -> None:
         self.config = config
         self.dex_client = dex_client or DexScreenerClient()
         self.rug_client = rug_client or RugCheckClient()
+        self.groq_client = groq_client or GroqClient(
+            api_key=config.ai_narrative.api_key,
+            model=config.ai_narrative.model,
+            timeout=config.ai_narrative.timeout_seconds,
+        )
 
         self.scanner = ScannerAgent(self.dex_client, config.scanner)
         self.volume = VolumeMomentumAgent(config.volume_momentum)
         self.rug_check = RugCheckAgent(self.rug_client, config.rug_check)
+        self.narrative_ai = NarrativeAIAgent(self.groq_client, config.ai_narrative)
         self.sizer = SizerAgent(config.portfolio)
         self.executor = ExecutorAgent(config.execution)
         self.risk_guardian = RiskGuardianAgent(config.risk_guardian)
@@ -62,6 +71,8 @@ class SupervisorAgent:
             realistic_friction=config.execution.realistic_friction,
             stop_loss_pct=config.risk_guardian.stop_loss_pct,
             max_position_pct=config.portfolio.max_position_pct,
+            ai_enabled=self.narrative_ai.is_active,
+            ai_model=self.groq_client.model,
         )
 
         # Cooldown en mémoire pour éviter de re-acheter un token tout juste vendu/bloqué
@@ -157,6 +168,28 @@ class SupervisorAgent:
                     continue
 
                 self._emit(self.rug_check.name, "PASS", candidate.symbol, candidate.mint, rug_report.reason)
+
+                narrative = self.narrative_ai.evaluate(candidate, momentum, rug_report)
+                if not narrative.passed:
+                    self.ledger.increment_ai_vetoes()
+                    self._set_cooldown(candidate.mint, minutes=60, now=now_dt)
+                    self._emit(
+                        self.narrative_ai.name,
+                        "VETO",
+                        candidate.symbol,
+                        candidate.mint,
+                        narrative.reason,
+                        level="WARN",
+                    )
+                    continue
+                if narrative.used_ai:
+                    self._emit(
+                        self.narrative_ai.name,
+                        "PASS",
+                        candidate.symbol,
+                        candidate.mint,
+                        narrative.reason,
+                    )
 
                 open_positions = self.ledger.get_open_positions()
                 cash_usd = self.ledger.get_cash_usd()
