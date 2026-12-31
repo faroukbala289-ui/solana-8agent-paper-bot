@@ -52,7 +52,7 @@ risk_guardian:
 ai_narrative:
   enabled: true                   # Agent 9 hybride : actif dès que GROQ_API_KEY est définie
   provider: "groq"
-  model: "llama-3.3-70b-versatile"
+  model: "qwen/qwen3.8-27b"
   min_narrative_score: 4          # Bloque (VETO) si note < 4/10
   timeout_seconds: 4.0
   fail_open: true                 # Continue en mode déterministe si l'API Groq ne répond pas

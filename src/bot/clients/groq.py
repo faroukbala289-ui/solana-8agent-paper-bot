@@ -16,7 +16,7 @@ class GroqClient:
     def __init__(
         self,
         api_key: str,
-        model: str = "llama-3.3-70b-versatile",
+        model: str = "qwen/qwen3.8-27b",
         timeout: float = 4.0,
         http_client: httpx.Client | None = None,
     ) -> None:
@@ -48,7 +48,7 @@ class GroqClient:
             json={
                 "model": self._model,
                 "temperature": 0.1,
-                "max_tokens": 220,
+                "max_tokens": 600,
                 "response_format": {"type": "json_object"},
                 "messages": [
                     {"role": "system", "content": system_prompt},

@@ -190,6 +190,15 @@ class SupervisorAgent:
                         candidate.mint,
                         narrative.reason,
                     )
+                elif self.narrative_ai.is_active:
+                    self._emit(
+                        self.narrative_ai.name,
+                        "FALLBACK",
+                        candidate.symbol,
+                        candidate.mint,
+                        narrative.reason,
+                        level="WARN",
+                    )
 
                 open_positions = self.ledger.get_open_positions()
                 cash_usd = self.ledger.get_cash_usd()

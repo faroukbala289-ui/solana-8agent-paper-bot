@@ -24,7 +24,7 @@ class LedgerAgent:
         stop_loss_pct: float = -0.25,
         max_position_pct: float = 0.20,
         ai_enabled: bool = False,
-        ai_model: str = "llama-3.3-70b-versatile",
+        ai_model: str = "qwen/qwen3.8-27b",
     ) -> None:
         self._db_path = Path(db_path)
         self._state_json_path = Path(state_json_path)

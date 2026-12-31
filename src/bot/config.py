@@ -75,7 +75,7 @@ class RiskGuardianConfig:
 class AINarrativeConfig:
     enabled: bool = True
     provider: str = "groq"
-    model: str = "llama-3.3-70b-versatile"
+    model: str = "qwen/qwen3.8-27b"
     min_narrative_score: int = 4
     timeout_seconds: float = 4.0
     fail_open: bool = True
