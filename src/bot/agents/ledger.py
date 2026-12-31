@@ -75,7 +75,8 @@ class LedgerAgent:
                     entry_slippage_pct REAL NOT NULL,
                     opened_at TEXT NOT NULL,
                     last_updated_at TEXT NOT NULL,
-                    status TEXT NOT NULL
+                    status TEXT NOT NULL,
+                    partial_tp_taken INTEGER NOT NULL DEFAULT 0
                 );
                 CREATE TABLE IF NOT EXISTS trades (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -129,6 +130,10 @@ class LedgerAgent:
             }
             for key, val in defaults.items():
                 conn.execute("INSERT OR IGNORE INTO meta (key, value) VALUES (?, ?)", (key, val))
+
+            cols = {row["name"] for row in conn.execute("PRAGMA table_info(positions)").fetchall()}
+            if "partial_tp_taken" not in cols:
+                conn.execute("ALTER TABLE positions ADD COLUMN partial_tp_taken INTEGER NOT NULL DEFAULT 0")
 
     def _get_meta(self, key: str, default: str = "") -> str:
         with self._connect() as conn:
@@ -202,8 +207,8 @@ class LedgerAgent:
                     mint, symbol, name, pair_address, dex_id, url,
                     entry_price_usd, effective_entry_price_usd, current_price_usd,
                     highest_price_usd, quantity_tokens, invested_usd,
-                    entry_fee_usd, entry_slippage_pct, opened_at, last_updated_at, status
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    entry_fee_usd, entry_slippage_pct, opened_at, last_updated_at, status, partial_tp_taken
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     pos.mint,
@@ -223,6 +228,7 @@ class LedgerAgent:
                     pos.opened_at,
                     pos.last_updated_at,
                     "OPEN",
+                    1 if pos.partial_tp_taken else 0,
                 ),
             )
             pos.id = int(cur.lastrowid)
@@ -308,10 +314,109 @@ class LedgerAgent:
             closed_at=closed_at,
         )
 
+    def partial_close_position(
+        self,
+        pos: PaperPosition,
+        exit_fraction: float,
+        exit_price_usd: float,
+        proceeds_usd: float,
+        exit_fee_usd: float,
+        exit_reason: str,
+    ) -> ClosedTrade:
+        """Clôture partiellement une position (ex: 50 %) et laisse le reste courir à Break-Even."""
+        closed_at = utc_now_iso()
+        fraction = min(0.99, max(0.01, float(exit_fraction)))
+        qty_sold = pos.quantity_tokens * fraction
+        invested_slice = round(pos.invested_usd * fraction, 4)
+        entry_fee_slice = round(pos.entry_fee_usd * fraction, 4)
+        total_fees = round(entry_fee_slice + exit_fee_usd, 4)
+        pnl_usd = round(proceeds_usd - invested_slice, 4)
+        pnl_pct = (pnl_usd / invested_slice) if invested_slice > 0 else 0.0
+
+        rem_qty = max(0.0, pos.quantity_tokens - qty_sold)
+        rem_invested = max(0.0, round(pos.invested_usd - invested_slice, 4))
+        rem_entry_fee = max(0.0, round(pos.entry_fee_usd - entry_fee_slice, 4))
+
+        with self._connect() as conn:
+            conn.execute(
+                """
+                UPDATE positions
+                SET quantity_tokens = ?, invested_usd = ?, entry_fee_usd = ?,
+                    current_price_usd = ?, highest_price_usd = ?, last_updated_at = ?,
+                    partial_tp_taken = 1
+                WHERE id = ?
+                """,
+                (
+                    rem_qty,
+                    rem_invested,
+                    rem_entry_fee,
+                    pos.current_price_usd,
+                    pos.highest_price_usd,
+                    pos.last_updated_at,
+                    pos.id,
+                ),
+            )
+            cur = conn.execute(
+                """
+                INSERT INTO trades (
+                    mint, symbol, name, pair_address, dex_id, url,
+                    entry_price_usd, exit_price_usd, invested_usd, proceeds_usd,
+                    total_fees_usd, pnl_usd, pnl_pct, exit_reason, opened_at, closed_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    pos.mint,
+                    pos.symbol,
+                    pos.name,
+                    pos.pair_address,
+                    pos.dex_id,
+                    pos.url,
+                    pos.effective_entry_price_usd,
+                    exit_price_usd,
+                    invested_slice,
+                    proceeds_usd,
+                    total_fees,
+                    pnl_usd,
+                    pnl_pct,
+                    exit_reason,
+                    pos.opened_at,
+                    closed_at,
+                ),
+            )
+            trade_id = int(cur.lastrowid)
+
+        cash = self.get_cash_usd()
+        self.set_cash_usd(cash + proceeds_usd)
+
+        return ClosedTrade(
+            id=trade_id,
+            mint=pos.mint,
+            symbol=pos.symbol,
+            name=pos.name,
+            pair_address=pos.pair_address,
+            dex_id=pos.dex_id,
+            url=pos.url,
+            entry_price_usd=pos.effective_entry_price_usd,
+            exit_price_usd=exit_price_usd,
+            invested_usd=invested_slice,
+            proceeds_usd=proceeds_usd,
+            total_fees_usd=total_fees,
+            pnl_usd=pnl_usd,
+            pnl_pct=pnl_pct,
+            exit_reason=exit_reason,
+            opened_at=pos.opened_at,
+            closed_at=closed_at,
+        )
+
     def get_open_positions(self) -> list[PaperPosition]:
         with self._connect() as conn:
             rows = conn.execute("SELECT * FROM positions ORDER BY id DESC").fetchall()
-        return [PaperPosition(**dict(r)) for r in rows]
+        positions: list[PaperPosition] = []
+        for r in rows:
+            data = dict(r)
+            data["partial_tp_taken"] = bool(data.get("partial_tp_taken", 0))
+            positions.append(PaperPosition(**data))
+        return positions
 
     def get_closed_trades(self, limit: int = 100) -> list[ClosedTrade]:
         with self._connect() as conn:
@@ -412,6 +517,7 @@ class LedgerAgent:
                     "unrealized_value_usd": round(p.unrealized_value_usd, 2),
                     "unrealized_pnl_usd": round(p.unrealized_pnl_usd, 2),
                     "unrealized_pnl_pct": round(p.unrealized_pnl_pct * 100.0, 2),
+                    "partial_tp_taken": p.partial_tp_taken,
                     "opened_at": p.opened_at,
                 }
                 for p in open_positions

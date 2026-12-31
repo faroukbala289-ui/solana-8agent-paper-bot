@@ -62,8 +62,11 @@ class ScannerAgent:
             return "Position déjà ouverte"
         if pair.mint in cooldown_mints:
             return "En cooldown récent"
-        if pair.age_minutes is not None and pair.age_minutes > self._config.max_token_age_minutes:
-            return f"Paire trop ancienne ({pair.age_minutes:.0f} min)"
+        if pair.age_minutes is not None:
+            if pair.age_minutes < self._config.min_token_age_minutes:
+                return f"Paire trop récente ({pair.age_minutes:.1f} min < {self._config.min_token_age_minutes:.1f} min)"
+            if pair.age_minutes > self._config.max_token_age_minutes:
+                return f"Paire trop ancienne ({pair.age_minutes:.0f} min)"
         if pair.fdv_usd < self._config.min_fdv_usd:
             return f"FDV trop faible (${pair.fdv_usd:,.0f})"
         if pair.fdv_usd > self._config.max_fdv_usd:

@@ -209,6 +209,7 @@ def test_risk_guardian_trailing_stop_locks_gains() -> None:
         RiskGuardianConfig(
             stop_loss_pct=-0.18,
             take_profit_pct=2.0,
+            partial_tp_enabled=False,
             trailing_activation_pct=0.40,
             trailing_callback_pct=0.20,
         )
@@ -313,4 +314,125 @@ def test_narrative_ai_groq_veto_and_fallback() -> None:
     assert res_veto.passed is False
     assert res_veto.used_ai is True
     assert res_veto.narrative_score == 2
+
+
+def test_scanner_blocks_tokens_younger_than_min_age() -> None:
+    now_ms = 1_798_736_800_000
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/token-profiles/latest/v1":
+            return httpx.Response(200, json=[{"chainId": "solana", "tokenAddress": "FreshMint"}])
+        if request.url.path == "/token-boosts/latest/v1":
+            return httpx.Response(200, json=[])
+        return httpx.Response(
+            200,
+            json=[
+                {
+                    "chainId": "solana",
+                    "dexId": "raydium",
+                    "pairAddress": "P1",
+                    "baseToken": {"address": "FreshMint", "name": "Fresh", "symbol": "FRESH"},
+                    "priceUsd": "0.001",
+                    "txns": {"m5": {"buys": 30, "sells": 5}},
+                    "volume": {"m5": 5000, "h1": 5000},
+                    "priceChange": {"m5": 15.0},
+                    "liquidity": {"usd": 10000},
+                    "fdv": 20000,
+                    "pairCreatedAt": now_ms - 45_000,  # 0.75 min (< 2 min)
+                }
+            ],
+        )
+
+    client = DexScreenerClient(http_client=httpx.Client(transport=httpx.MockTransport(handler)))
+    scanner = ScannerAgent(client, ScannerConfig(min_token_age_minutes=2.0))
+    batch = scanner.scan(open_mints=set(), cooldown_mints=set(), now_ms=now_ms)
+    assert len(batch.candidates) == 0
+    assert "trop récente" in batch.filtered_out[0][2]
+
+
+def test_rug_check_blocks_top10_whale_concentration_excluding_amm() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "score": 10,
+                "score_normalised": 5,
+                "rugged": False,
+                "graphInsidersDetected": 0,
+                "risks": [],
+                "knownAccounts": {
+                    "PoolOwner": {"name": "Pump Fun", "type": "AMM"},
+                },
+                "topHolders": [
+                    {"owner": "PoolOwner", "address": "PoolAddr", "pct": 55.0},
+                    {"owner": "Whale1", "address": "W1", "pct": 25.0},
+                    {"owner": "Whale2", "address": "W2", "pct": 18.0},
+                ],
+            },
+        )
+
+    client = RugCheckClient(http_client=httpx.Client(transport=httpx.MockTransport(handler)))
+    agent = RugCheckAgent(client, RugCheckConfig(max_top10_holders_pct=35.0))
+    rep = agent.inspect(_make_candidate(mint="WhaleMint"))
+    assert rep.passed is False
+    assert abs(rep.top10_holders_pct - 43.0) < 0.01
+    assert "Concentration Top 10" in rep.reason
+
+
+def test_partial_tp_moves_sl_to_breakeven_and_trails_uncapped() -> None:
+    guardian = RiskGuardianAgent(
+        RiskGuardianConfig(
+            stop_loss_pct=-0.25,
+            partial_tp_enabled=True,
+            partial_tp_trigger_pct=0.20,
+            partial_tp_sell_ratio=0.50,
+            move_sl_to_breakeven=True,
+            trailing_activation_pct=0.15,
+            trailing_callback_pct=0.08,
+        )
+    )
+    opened = (datetime.now(timezone.utc) - timedelta(minutes=5)).isoformat()
+    pos = PaperPosition(
+        id=1,
+        mint="M",
+        symbol="PART",
+        name="Partial",
+        pair_address="P",
+        dex_id="raydium",
+        url="",
+        entry_price_usd=1.0,
+        effective_entry_price_usd=1.0,
+        current_price_usd=1.0,
+        highest_price_usd=1.0,
+        quantity_tokens=40.0,
+        invested_usd=40.0,
+        entry_fee_usd=0.6,
+        entry_slippage_pct=0.01,
+        opened_at=opened,
+        last_updated_at=opened,
+        partial_tp_taken=False,
+    )
+
+    # À +22 % -> déclenche PARTIAL_TP_50%
+    sig1 = guardian.evaluate_position(pos, 1.22)
+    assert sig1.should_exit is True
+    assert sig1.exit_fraction == 0.50
+    assert "PARTIAL_TP_50%" in sig1.reason
+
+    # Une fois la moitié encaissée, l'autre moitié court jusqu'à +80 % sans plafond fixe
+    pos.partial_tp_taken = True
+    assert guardian.evaluate_position(pos, 1.80).should_exit is False
+
+    # Si repli de -9 % depuis le pic 1.80 (soit 1.638) -> TRAILING_STOP en gros profit (+63.8 %)
+    sig_trail = guardian.evaluate_position(pos, 1.63)
+    assert sig_trail.should_exit is True
+    assert sig_trail.exit_fraction == 1.0
+    assert "TRAILING_STOP" in sig_trail.reason
+
+    # Et si au contraire le prix était retombé à -1 % sous l'entrée -> BREAKEVEN_STOP (pas -25 %)
+    pos.highest_price_usd = 1.22
+    sig_be = guardian.evaluate_position(pos, 0.99)
+    assert sig_be.should_exit is True
+    assert "BREAKEVEN_STOP" in sig_be.reason
+
 

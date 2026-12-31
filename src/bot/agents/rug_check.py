@@ -50,6 +50,16 @@ class RugCheckAgent:
             report.reason = "API RugCheck indisponible (fail-open)"
             return report
 
+        if self._config.block_insiders:
+            if report.rugged:
+                report.passed = False
+                report.reason = "Token marqué RUGGED sur RugCheck"
+                return report
+            if report.insiders_detected > 0:
+                report.passed = False
+                report.reason = f"Réseau d'insiders détecté ({report.insiders_detected})"
+                return report
+
         if self._config.block_danger_risks:
             dangers = [
                 str(r.get("name") or "Risque critique")
@@ -60,6 +70,14 @@ class RugCheckAgent:
                 report.passed = False
                 report.reason = f"Risque critique détecté: {', '.join(dangers[:3])}"
                 return report
+
+        if report.top10_holders_pct > self._config.max_top10_holders_pct:
+            report.passed = False
+            report.reason = (
+                f"Concentration Top 10 trop élevée ({report.top10_holders_pct:.1f}% > "
+                f"{self._config.max_top10_holders_pct:.0f}%)"
+            )
+            return report
 
         if report.score > self._config.max_risk_score:
             report.passed = False
@@ -74,5 +92,8 @@ class RugCheckAgent:
             return report
 
         report.passed = True
-        report.reason = f"Sain (score {report.score_normalised}/100, LP lock {report.lp_locked_pct:.0f}%)"
+        report.reason = (
+            f"Sain (score {report.score_normalised}/100, Top10 {report.top10_holders_pct:.1f}%, "
+            f"LP lock {report.lp_locked_pct:.0f}%)"
+        )
         return report

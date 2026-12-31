@@ -373,10 +373,10 @@
         <div class="agents-grid">
           <div class="agent-box"><div class="agent-name">1. Scanner <span>⚡</span></div><div class="agent-desc">Paires live Solana (DexScreener)</div></div>
           <div class="agent-box"><div class="agent-name">2. Volume <span>📊</span></div><div class="agent-desc">Pics 5m &amp; flux achats/ventes</div></div>
-          <div class="agent-box"><div class="agent-name">3. Rug-Check <span>🛡️</span></div><div class="agent-desc">Audit RugCheck &amp; honeypots</div></div>
+          <div class="agent-box"><div class="agent-name">3. Rug-Check <span>🛡️</span></div><div class="agent-desc">RugCheck + Top10 ≤35% + âge ≥2m</div></div>
           <div class="agent-box"><div class="agent-name">4. Sizer <span>⚖️</span></div><div class="agent-desc">Max 20 % du capital/trade</div></div>
           <div class="agent-box"><div class="agent-name">5. Executor <span>⚙️</span></div><div class="agent-desc">Gaz, Jito tip, DEX &amp; comm. A/V</div></div>
-          <div class="agent-box"><div class="agent-name">6. RiskGuardian <span>🎯</span></div><div class="agent-desc">SL -25% · Trail +15/-8 · TP +20%</div></div>
+          <div class="agent-box"><div class="agent-name">6. RiskGuardian <span>🎯</span></div><div class="agent-desc">TP partiel 50% (+20%), BE 0% &amp; Trail</div></div>
           <div class="agent-box"><div class="agent-name">7. Ledger <span>📒</span></div><div class="agent-desc">SQLite &amp; métriques temps réel</div></div>
           <div class="agent-box"><div class="agent-name">8. Supervisor <span>🧠</span></div><div class="agent-desc">Cycle 3s &amp; coupe-circuit</div></div>
           <div class="agent-box" style="border-color: rgba(192, 132, 252, 0.45);">
@@ -672,11 +672,15 @@
               prevPrices.set(p.mint, p.current_price_usd);
 
               const pnl = Number(p.unrealized_pnl_pct || 0);
-              const posPct = Math.min(100, Math.max(0, ((pnl - slPct) / span) * 100));
+              const effSl = p.partial_tp_taken ? 0 : slPct;
+              const tpDisplay = p.partial_tp_taken ? Math.max(tpPct * 3, pnl + 10) : tpPct;
+              const posSpan = Math.max(1, tpDisplay - effSl);
+              const posPct = Math.min(100, Math.max(0, ((pnl - effSl) / posSpan) * 100));
               const cls = p.unrealized_pnl_usd >= 0 ? "pos" : "neg";
+              const beBadge = p.partial_tp_taken ? ` <span class="arrow-pill arrow-up" title="50% vendu à +20%, reste protégé à Break-Even">BE 0%</span>` : "";
 
               return `<tr>
-                <td><a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.symbol)}</a></td>
+                <td><a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.symbol)}</a>${beBadge}</td>
                 <td>${esc(p.dex_id)}</td>
                 <td>${fmtPrice(p.entry_price_usd)}</td>
                 <td>${fmtPrice(p.current_price_usd)} ${tickArrow}</td>
@@ -684,7 +688,7 @@
                 <td>$${Number(p.entry_fee_usd || 0).toFixed(3)}</td>
                 <td class="${cls}">${fmtUsd(p.unrealized_pnl_usd)} ${arrowBadge(pnl)}</td>
                 <td class="tp-sl-wrap">
-                  <div class="tp-sl-labels"><span>${slPct.toFixed(0)}%</span><span>0%</span><span>+${tpPct.toFixed(0)}%</span></div>
+                  <div class="tp-sl-labels"><span>${effSl.toFixed(0)}%</span><span>${p.partial_tp_taken ? "Trail ∞" : "0%"}</span><span>+${tpDisplay.toFixed(0)}%</span></div>
                   <div class="tp-sl-bar"><div class="tp-sl-marker" style="left:${posPct.toFixed(1)}%;"></div></div>
                 </td>
               </tr>`;

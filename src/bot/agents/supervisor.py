@@ -300,7 +300,31 @@ class SupervisorAgent:
                 pos,
                 market_price_usd=pair.price_usd,
                 pool_depth_usd=pair.liquidity_usd,
+                exit_fraction=signal.exit_fraction,
             )
+            if signal.exit_fraction < 1.0:
+                closed = self.ledger.partial_close_position(
+                    pos,
+                    exit_fraction=signal.exit_fraction,
+                    exit_price_usd=exit_exec.effective_exit_price_usd,
+                    proceeds_usd=exit_exec.proceeds_usd,
+                    exit_fee_usd=exit_exec.exit_fee_usd,
+                    exit_reason=signal.reason,
+                )
+                exits_closed += 1
+                self._emit(
+                    self.risk_guardian.name,
+                    "PARTIAL_SELL",
+                    pos.symbol,
+                    pos.mint,
+                    (
+                        f"{signal.reason} | Encaissé: ${closed.pnl_usd:+.2f} | "
+                        f"Reste 50% protégé à Break-Even (0%) + Trailing"
+                    ),
+                    level="INFO",
+                )
+                continue
+
             closed = self.ledger.close_position(
                 pos,
                 exit_price_usd=exit_exec.effective_exit_price_usd,

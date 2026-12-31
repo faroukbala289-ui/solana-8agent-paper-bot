@@ -112,13 +112,16 @@ class ExecutorAgent:
         position: PaperPosition,
         market_price_usd: float,
         pool_depth_usd: float | None = None,
+        exit_fraction: float = 1.0,
     ) -> ExitExecution:
-        gross_value = position.quantity_tokens * market_price_usd
+        fraction = min(1.0, max(0.01, float(exit_fraction)))
+        qty_to_sell = position.quantity_tokens * fraction
+        gross_value = qty_to_sell * market_price_usd
         depth = pool_depth_usd if pool_depth_usd is not None else max(gross_value * 20.0, 5000.0)
         slippage = self.estimate_slippage(gross_value, depth)
 
         effective_exit_price = market_price_usd * (1.0 - slippage)
-        after_slippage = position.quantity_tokens * effective_exit_price
+        after_slippage = qty_to_sell * effective_exit_price
 
         if self._config.realistic_friction:
             gas_total = self._config.gas_fee_usd + self._config.priority_fee_usd + self._config.jito_tip_usd

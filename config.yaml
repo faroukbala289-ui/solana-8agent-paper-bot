@@ -8,6 +8,7 @@ portfolio:
   max_daily_drawdown_pct: 0.35    # Coupe-circuit global de sécurité
 
 scanner:
+  min_token_age_minutes: 2.0      # Évite les 2 premières min dominées par les snipers
   max_token_age_minutes: 360      # Paires récentes (<= 6h)
   min_fdv_usd: 5000.0
   max_fdv_usd: 10000000.0
@@ -27,6 +28,8 @@ rug_check:
   enabled: true
   max_risk_score: 2000            # Score RugCheck brut max toléré
   max_normalised_score: 45        # Score normalisé (0-100) max toléré
+  max_top10_holders_pct: 35.0     # Bloque si Top 10 wallets (hors pool DEX) > 35 %
+  block_insiders: true            # Bloque si insiders détectés ou token marqué rugged
   block_danger_risks: true
   require_some_sells: true        # Bloque les honeypots (0 vente malgré > 20 achats)
   fail_closed_on_api_error: true  # Par sécurité, bloque si RugCheck est injoignable
@@ -45,6 +48,10 @@ execution:
 risk_guardian:
   stop_loss_pct: -0.25            # Stop automatique à -25 %
   take_profit_pct: 0.20           # Prise de profit cible (+20 %)
+  partial_tp_enabled: true        # Vend 50 % à +20 %, met le reste à Break-Even (0 %) + Trailing
+  partial_tp_trigger_pct: 0.20
+  partial_tp_sell_ratio: 0.50
+  move_sl_to_breakeven: true
   trailing_activation_pct: 0.15   # Active le trailing stop après +15 %
   trailing_callback_pct: 0.08     # Sort si repli de 8 % depuis le plus haut
   max_hold_minutes: 180           # Clôture si stagnation après 3h

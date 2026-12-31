@@ -21,6 +21,7 @@ class PortfolioConfig:
 
 @dataclass
 class ScannerConfig:
+    min_token_age_minutes: float = 2.0
     max_token_age_minutes: int = 360
     min_fdv_usd: float = 5000.0
     max_fdv_usd: float = 10_000_000.0
@@ -44,6 +45,8 @@ class RugCheckConfig:
     enabled: bool = True
     max_risk_score: int = 2000
     max_normalised_score: int = 45
+    max_top10_holders_pct: float = 35.0
+    block_insiders: bool = True
     block_danger_risks: bool = True
     require_some_sells: bool = True
     fail_closed_on_api_error: bool = True
@@ -66,6 +69,10 @@ class ExecutionConfig:
 class RiskGuardianConfig:
     stop_loss_pct: float = -0.25
     take_profit_pct: float = 0.20
+    partial_tp_enabled: bool = True
+    partial_tp_trigger_pct: float = 0.20
+    partial_tp_sell_ratio: float = 0.50
+    move_sl_to_breakeven: bool = True
     trailing_activation_pct: float = 0.15
     trailing_callback_pct: float = 0.08
     max_hold_minutes: int = 180

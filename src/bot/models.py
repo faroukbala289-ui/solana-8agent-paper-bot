@@ -74,6 +74,9 @@ class RugCheckReport:
     score: int
     score_normalised: int
     lp_locked_pct: float
+    top10_holders_pct: float = 0.0
+    insiders_detected: int = 0
+    rugged: bool = False
     risks: list[dict[str, Any]] = field(default_factory=list)
     reason: str = ""
     api_error: bool = False
@@ -111,6 +114,7 @@ class PaperPosition:
     opened_at: str
     last_updated_at: str
     status: str = "OPEN"
+    partial_tp_taken: bool = False
 
     @property
     def unrealized_value_usd(self) -> float:
