@@ -91,7 +91,10 @@ def test_dexscreener_handles_pumpfun_null_liquidity() -> None:
         return httpx.Response(200, json=data)
 
     client = DexScreenerClient(http_client=httpx.Client(transport=httpx.MockTransport(handler)))
-    scanner = ScannerAgent(client, ScannerConfig())
+    scanner = ScannerAgent(
+        client,
+        ScannerConfig(allow_prebond_pumpfun=True, min_fdv_usd=5000.0, allowed_dex_ids=[]),
+    )
     batch = scanner.scan(open_mints=set(), cooldown_mints=set(), now_ms=now_ms)
 
     assert len(batch.candidates) == 1
@@ -393,10 +396,79 @@ def test_scanner_blocks_tokens_younger_than_min_age() -> None:
         )
 
     client = DexScreenerClient(http_client=httpx.Client(transport=httpx.MockTransport(handler)))
-    scanner = ScannerAgent(client, ScannerConfig(min_token_age_minutes=2.0))
+    scanner = ScannerAgent(client, ScannerConfig(min_token_age_minutes=2.0, min_fdv_usd=5000.0, min_liquidity_usd=3000.0))
     batch = scanner.scan(open_mints=set(), cooldown_mints=set(), now_ms=now_ms)
     assert len(batch.candidates) == 0
     assert "trop récente" in batch.filtered_out[0][2]
+
+
+def test_scanner_post_graduation_blocks_prebond_and_high_fdv_liq_ratio() -> None:
+    now_ms = 1_798_736_800_000
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/token-profiles/latest/v1":
+            return httpx.Response(
+                200,
+                json=[
+                    {"chainId": "solana", "tokenAddress": "PreBondMint"},
+                    {"chainId": "solana", "tokenAddress": "TrapMint"},
+                    {"chainId": "solana", "tokenAddress": "GradMint"},
+                ],
+            )
+        if request.url.path == "/token-boosts/latest/v1":
+            return httpx.Response(200, json=[])
+        return httpx.Response(
+            200,
+            json=[
+                {
+                    "chainId": "solana",
+                    "dexId": "pumpfun",
+                    "pairAddress": "P1",
+                    "baseToken": {"address": "PreBondMint", "name": "PreBond", "symbol": "PRE"},
+                    "priceUsd": "0.0001",
+                    "txns": {"m5": {"buys": 30, "sells": 5}},
+                    "volume": {"m5": 5000, "h1": 5000},
+                    "priceChange": {"m5": 10.0},
+                    "liquidity": None,
+                    "fdv": 30000,
+                    "pairCreatedAt": now_ms - 600_000,
+                },
+                {
+                    "chainId": "solana",
+                    "dexId": "raydium",
+                    "pairAddress": "P2",
+                    "baseToken": {"address": "TrapMint", "name": "Trap1B", "symbol": "TRAP"},
+                    "priceUsd": "0.0001",
+                    "txns": {"m5": {"buys": 40, "sells": 10}},
+                    "volume": {"m5": 5000, "h1": 5000},
+                    "priceChange": {"m5": 50.0},
+                    "liquidity": {"usd": 12000},
+                    "fdv": 1_500_000,  # Ratio 125x > 15x
+                    "pairCreatedAt": now_ms - 600_000,
+                },
+                {
+                    "chainId": "solana",
+                    "dexId": "pumpswap",
+                    "pairAddress": "P3",
+                    "baseToken": {"address": "GradMint", "name": "Graduated", "symbol": "GRAD"},
+                    "priceUsd": "0.001",
+                    "txns": {"m5": {"buys": 40, "sells": 10}},
+                    "volume": {"m5": 8000, "h1": 10000},
+                    "priceChange": {"m5": 12.0},
+                    "liquidity": {"usd": 20000},
+                    "fdv": 80000,  # Ratio 4x <= 15x
+                    "pairCreatedAt": now_ms - 600_000,
+                },
+            ],
+        )
+
+    client = DexScreenerClient(http_client=httpx.Client(transport=httpx.MockTransport(handler)))
+    scanner = ScannerAgent(client, ScannerConfig())
+    batch = scanner.scan(open_mints=set(), cooldown_mints=set(), now_ms=now_ms)
+    assert [c.symbol for c in batch.candidates] == ["GRAD"]
+    reasons = {sym: reason for _, sym, reason in batch.filtered_out}
+    assert "Post-Graduation" in reasons["PRE"]
+    assert "Ratio FDV/Liquidité" in reasons["TRAP"]
 
 
 def test_rug_check_blocks_top10_whale_concentration_excluding_amm() -> None:

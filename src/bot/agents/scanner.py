@@ -62,6 +62,9 @@ class ScannerAgent:
             return "Position déjà ouverte"
         if pair.mint in cooldown_mints:
             return "En cooldown récent"
+        if self._config.allowed_dex_ids and pair.dex_id not in self._config.allowed_dex_ids:
+            if not (pair.is_prebond_pumpfun and self._config.allow_prebond_pumpfun):
+                return f"DEX non retenu ({pair.dex_id}, mode Post-Graduation)"
         if pair.age_minutes is not None:
             if pair.age_minutes < self._config.min_token_age_minutes:
                 return f"Paire trop récente ({pair.age_minutes:.1f} min < {self._config.min_token_age_minutes:.1f} min)"
@@ -74,8 +77,16 @@ class ScannerAgent:
 
         if pair.liquidity_usd is None:
             if not (pair.is_prebond_pumpfun and self._config.allow_prebond_pumpfun):
-                return "Liquidité absente"
-        elif pair.liquidity_usd < self._config.min_liquidity_usd:
-            return f"Liquidité insuffisante (${pair.liquidity_usd:,.0f})"
+                return "Liquidité absente (pre-bond exclu)"
+        else:
+            if pair.liquidity_usd < self._config.min_liquidity_usd:
+                return f"Liquidité insuffisante (${pair.liquidity_usd:,.0f} < ${self._config.min_liquidity_usd:,.0f})"
+            if self._config.max_fdv_to_liquidity_ratio > 0 and pair.liquidity_usd > 0:
+                ratio = pair.fdv_usd / pair.liquidity_usd
+                if ratio > self._config.max_fdv_to_liquidity_ratio:
+                    return (
+                        f"Ratio FDV/Liquidité dangereux ({ratio:.1f}x > "
+                        f"{self._config.max_fdv_to_liquidity_ratio:.0f}x)"
+                    )
 
         return None

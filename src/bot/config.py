@@ -23,10 +23,12 @@ class PortfolioConfig:
 class ScannerConfig:
     min_token_age_minutes: float = 2.0
     max_token_age_minutes: int = 360
-    min_fdv_usd: float = 5000.0
+    min_fdv_usd: float = 25000.0
     max_fdv_usd: float = 10_000_000.0
-    min_liquidity_usd: float = 3000.0
-    allow_prebond_pumpfun: bool = True
+    min_liquidity_usd: float = 10000.0
+    max_fdv_to_liquidity_ratio: float = 15.0
+    allow_prebond_pumpfun: bool = False
+    allowed_dex_ids: list[str] = field(default_factory=lambda: ["raydium", "pumpswap", "orca", "meteora"])
     max_candidates_per_cycle: int = 30
 
 
