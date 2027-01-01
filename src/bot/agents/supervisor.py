@@ -248,13 +248,26 @@ class SupervisorAgent:
 
                 if ai_discovery:
                     ai_evals_this_cycle += 1
+
+                narrative = self.narrative_ai.evaluate(candidate, momentum, rug_report)
+                if ai_discovery and narrative.used_ai:
                     self._ai_cache[candidate.mint] = (
                         now_dt + timedelta(minutes=self.config.ai_narrative.ai_cache_minutes),
                         candidate.volume_m5_usd,
                     )
 
-                narrative = self.narrative_ai.evaluate(candidate, momentum, rug_report)
                 if not narrative.passed:
+                    if not narrative.used_ai and self.narrative_ai.is_active:
+                        self._set_cooldown(candidate.mint, minutes=1, now=now_dt)
+                        self._emit(
+                            self.narrative_ai.name,
+                            "RETRY",
+                            candidate.symbol,
+                            candidate.mint,
+                            f"Quota/API Groq temporaire (nouvel essai dans 1 min) — {narrative.reason}",
+                            level="WARN",
+                        )
+                        continue
                     self.ledger.increment_ai_vetoes()
                     self._set_cooldown(candidate.mint, minutes=self.config.ai_narrative.ai_cache_minutes, now=now_dt)
                     self._emit(

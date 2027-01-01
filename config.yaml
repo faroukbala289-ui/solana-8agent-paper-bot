@@ -63,7 +63,7 @@ ai_narrative:
   enabled: true                   # Agent 9 hybride : actif dès que GROQ_API_KEY est définie
   discovery_mode: true            # Recherche non-déterministe : l'IA évalue directement les paires actives (X/web + Réflexion->Décision->Risque)
   strategy: "agressif"            # prudent | equilibre | agressif
-  max_ai_evaluations_per_cycle: 4 # Jusqu'à 4 évaluations Groq par cycle pour saisir plus d'opportunités
+  max_ai_evaluations_per_cycle: 2 # Limite 2 appels Groq/cycle pour éviter les erreurs 429 Too Many Requests
   ai_cache_minutes: 5             # Ré-évalue après 5 min
   min_discovery_volume_m5_usd: 300.0
   provider: "groq"
