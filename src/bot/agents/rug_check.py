@@ -50,11 +50,12 @@ class RugCheckAgent:
             report.reason = "API RugCheck indisponible (fail-open)"
             return report
 
+        if report.rugged:
+            report.passed = False
+            report.reason = "Token marqué RUGGED sur RugCheck"
+            return report
+
         if self._config.block_insiders:
-            if report.rugged:
-                report.passed = False
-                report.reason = "Token marqué RUGGED sur RugCheck"
-                return report
             if report.insiders_detected > self._config.max_insiders_detected:
                 report.passed = False
                 report.reason = (

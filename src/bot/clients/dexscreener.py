@@ -36,7 +36,11 @@ class DexScreenerClient:
         seen: set[str] = set()
         mints: list[str] = []
 
-        for endpoint in ("/token-profiles/latest/v1", "/token-boosts/latest/v1"):
+        for endpoint in (
+            "/token-profiles/latest/v1",
+            "/token-boosts/latest/v1",
+            "/token-boosts/top/v1",
+        ):
             try:
                 items = self._get_json(f"{DEXSCREENER_BASE}{endpoint}")
             except httpx.HTTPError:

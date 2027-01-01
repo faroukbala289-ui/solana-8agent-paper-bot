@@ -5,18 +5,18 @@ portfolio:
   max_position_pct: 0.20          # Agent Sizer : max 20 % du capital par trade
   max_open_positions: 5
   min_trade_usd: 5.0
-  max_daily_drawdown_pct: 0.35    # Coupe-circuit global de sécurité
+  max_daily_drawdown_pct: 0.50    # Coupe-circuit global élargi pour stratégie agressive
 
 scanner:
-  min_token_age_minutes: 2.0      # Évite les 2 premières min dominées par les snipers
-  max_token_age_minutes: 360      # Paires récentes (<= 6h)
-  min_fdv_usd: 20000.0            # Stratégie Post-Graduation : FDV min $20k
-  max_fdv_usd: 10000000.0
-  min_liquidity_usd: 8000.0       # Liquidité réelle >= $8k (Raydium/PumpSwap/Orca/Meteora)
-  max_fdv_to_liquidity_ratio: 20.0 # Bloque les pièges type 1B (FDV gonflée vs faible liquidité)
-  allow_prebond_pumpfun: false    # Exclut les paires Pump.fun pre-bond
+  min_token_age_minutes: 1.0      # Évite uniquement les 60 premières secondes de sniping pur
+  max_token_age_minutes: 1440     # Paires actives des dernières 24h
+  min_fdv_usd: 8000.0             # Capte les runners dès $8k FDV (pre-bond + gradués)
+  max_fdv_usd: 15000000.0
+  min_liquidity_usd: 4500.0       # Liquidité >= $4.5k sur paires graduées
+  max_fdv_to_liquidity_ratio: 30.0 # Bloque les gros pièges FDV gonflée vs faible liquidité
+  allow_prebond_pumpfun: true     # Inclut aussi les paires Pump.fun pre-bond dynamiques
   allowed_dex_ids: ["raydium", "pumpswap", "orca", "meteora"]
-  max_candidates_per_cycle: 30
+  max_candidates_per_cycle: 60
 
 volume_momentum:
   min_m5_volume_usd: 1500.0
@@ -28,11 +28,11 @@ volume_momentum:
 
 rug_check:
   enabled: true
-  max_risk_score: 2000            # Score RugCheck brut max toléré
-  max_normalised_score: 45        # Score normalisé (0-100) max toléré
-  max_top10_holders_pct: 35.0     # Bloque si Top 10 wallets (hors pool DEX) > 35 %
-  block_insiders: true            # Bloque si token rugged ou insiders > max_insiders_detected
-  max_insiders_detected: 60       # Tolère les petits groupes initiaux (<= 60), bloque les gros réseaux (200+)
+  max_risk_score: 5000            # Score RugCheck brut max toléré
+  max_normalised_score: 55        # Score normalisé (0-100) max toléré
+  max_top10_holders_pct: 45.0     # Bloque si Top 10 wallets (hors pool DEX) > 45 %
+  block_insiders: false           # graphInsidersDetected traverse les routeurs/CEX sur les vieux tokens ; rugged & danger restent bloqués
+  max_insiders_detected: 2000
   block_danger_risks: true
   require_some_sells: true        # Bloque les honeypots (0 vente malgré > 20 achats)
   fail_closed_on_api_error: true  # Par sécurité, bloque si RugCheck est injoignable
@@ -63,13 +63,13 @@ ai_narrative:
   enabled: true                   # Agent 9 hybride : actif dès que GROQ_API_KEY est définie
   discovery_mode: true            # Recherche non-déterministe : l'IA évalue directement les paires actives (X/web + Réflexion->Décision->Risque)
   strategy: "agressif"            # prudent | equilibre | agressif
-  max_ai_evaluations_per_cycle: 2 # Limite d'appels Groq par cycle (protège le quota gratuit)
-  ai_cache_minutes: 10            # Ré-évalue après 10 min
-  min_discovery_volume_m5_usd: 400.0
+  max_ai_evaluations_per_cycle: 4 # Jusqu'à 4 évaluations Groq par cycle pour saisir plus d'opportunités
+  ai_cache_minutes: 5             # Ré-évalue après 5 min
+  min_discovery_volume_m5_usd: 300.0
   provider: "groq"
   model: "qwen/qwen3.8-27b"
-  min_narrative_score: 4          # Note min /10 pour valider un achat IA
-  allow_watch_in_aggressive: true # En mode agressif, WATCH >= 4/10 ouvre une petite position (0.25x-0.50x)
+  min_narrative_score: 3          # Note min /10 pour valider un achat IA en mode agressif
+  allow_watch_in_aggressive: true # En mode agressif, WATCH >= 3/10 ouvre une position
   timeout_seconds: 6.0
   fail_open: false                # En découverte IA, si Groq échoue on n'achète pas à l'aveugle
 

@@ -403,9 +403,9 @@
           <span class="arrow-pill arrow-flat" id="cycleCounterBadge">0 cycles</span>
         </div>
         <div class="agents-grid">
-          <div class="agent-box"><div class="agent-name">1. Scanner <span>⚡</span></div><div class="agent-desc">Post-Graduation (Liq ≥$8K, FDV/Liq ≤20x)</div></div>
+          <div class="agent-box"><div class="agent-name">1. Scanner <span>⚡</span></div><div class="agent-desc">Actif 24h (FDV ≥$8K, Pre-bond + DEX)</div></div>
           <div class="agent-box"><div class="agent-name">2. Volume <span>📊</span></div><div class="agent-desc">Pics 5m &amp; flux achats/ventes</div></div>
-          <div class="agent-box"><div class="agent-name">3. Rug-Check <span>🛡️</span></div><div class="agent-desc">RugCheck + Top10 ≤35% + âge ≥2m</div></div>
+          <div class="agent-box"><div class="agent-name">3. Rug-Check <span>🛡️</span></div><div class="agent-desc">Anti-rug/honeypot + Top10 ≤45%</div></div>
           <div class="agent-box"><div class="agent-name">4. Sizer <span>⚖️</span></div><div class="agent-desc">Max 20 % du capital/trade</div></div>
           <div class="agent-box"><div class="agent-name">5. Executor <span>⚙️</span></div><div class="agent-desc">Gaz, Jito tip, DEX &amp; comm. A/V</div></div>
           <div class="agent-box"><div class="agent-name">6. RiskGuardian <span>🎯</span></div><div class="agent-desc">TP partiel 50% (+20%), BE 0% &amp; Trail</div></div>
@@ -492,6 +492,18 @@
       if (val < 0.01) return `$${val.toFixed(6)}`;
       if (val < 1) return `$${val.toFixed(4)}`;
       return `$${val.toFixed(2)}`;
+    };
+    const fmtTime = (iso) => {
+      if (!iso) return "—";
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return "—";
+      return d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    };
+    const fmtDateTime = (iso) => {
+      if (!iso) return "";
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return "";
+      return d.toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
     };
     const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({
       "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
@@ -712,7 +724,7 @@
         <table>
           <thead>
             <tr>
-              <th>Token</th><th>DEX</th><th>Entrée</th><th>Prix Live</th><th>Investi</th><th>Frais</th><th>PnL Live</th><th>Jauge SL → TP</th><th>IA</th>
+              <th>Token</th><th>DEX</th><th>Heure Achat</th><th>Entrée</th><th>Prix Live</th><th>Investi</th><th>Frais</th><th>PnL Live</th><th>Jauge SL → TP</th><th>IA</th>
             </tr>
           </thead>
           <tbody>
@@ -728,6 +740,7 @@
               return `<tr>
                 <td><a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.symbol)}</a>${beBadge}</td>
                 <td>${esc(p.dex_id)}</td>
+                <td title="${esc(fmtDateTime(p.opened_at))}" style="font-size:0.78rem; color:#cbd5e1; white-space:nowrap;">🕒 ${esc(fmtTime(p.opened_at))}</td>
                 <td>${fmtPrice(p.entry_price_usd)}</td>
                 <td>${formatLivePriceWithArrow("pos:" + p.mint, p.current_price_usd, pnl)}</td>
                 <td>${fmtUsd(p.invested_usd)}</td>
@@ -811,13 +824,15 @@
       wrap.innerHTML = `
         <table>
           <thead>
-            <tr><th>Token</th><th>Investi</th><th>Frais</th><th>PnL Net</th><th>Sortie</th></tr>
+            <tr><th>Token</th><th>Achat</th><th>Vente</th><th>Investi</th><th>Frais</th><th>PnL Net</th><th>Sortie</th></tr>
           </thead>
           <tbody>
             ${list.slice(0, 30).map(t => {
               const cls = t.pnl_usd >= 0 ? "pos" : "neg";
               return `<tr>
                 <td><a href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.symbol)}</a></td>
+                <td title="${esc(fmtDateTime(t.opened_at))}" style="font-size:0.76rem; color:#cbd5e1; white-space:nowrap;">🟢 ${esc(fmtTime(t.opened_at))}</td>
+                <td title="${esc(fmtDateTime(t.closed_at))}" style="font-size:0.76rem; color:#cbd5e1; white-space:nowrap;">🏁 ${esc(fmtTime(t.closed_at))}</td>
                 <td>${fmtUsd(t.invested_usd)}</td>
                 <td>$${Number(t.total_fees_usd || 0).toFixed(3)}</td>
                 <td class="${cls}">${fmtUsd(t.pnl_usd)} ${arrowBadge(t.pnl_pct)}</td>

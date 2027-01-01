@@ -29,11 +29,18 @@ class RugCheckClient:
     def fetch_summary(self, mint: str) -> RugCheckReport:
         """Récupère le rapport complet (/report) incluant topHolders, insiders et risques."""
         url = f"{RUGCHECK_BASE}/v1/tokens/{mint}/report"
-        try:
-            resp = self._client.get(url)
-            resp.raise_for_status()
-            data = resp.json()
-        except (httpx.HTTPError, ValueError) as exc:
+        data: dict[str, Any] | None = None
+        last_exc: Exception | None = None
+        for _attempt in range(2):
+            try:
+                resp = self._client.get(url)
+                resp.raise_for_status()
+                data = resp.json()
+                break
+            except (httpx.HTTPError, ValueError) as exc:
+                last_exc = exc
+
+        if data is None:
             return RugCheckReport(
                 mint=mint,
                 passed=False,
@@ -41,7 +48,7 @@ class RugCheckClient:
                 score_normalised=100,
                 lp_locked_pct=0.0,
                 risks=[],
-                reason=f"Erreur API RugCheck: {exc}",
+                reason=f"Erreur API RugCheck: {last_exc}",
                 api_error=True,
             )
 

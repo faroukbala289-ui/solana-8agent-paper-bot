@@ -23,9 +23,12 @@ STRATEGY_RULES = {
         "Ajuste size_multiplier entre 0.5 et 1.0 selon ta conviction."
     ),
     "agressif": (
-        "STRATÉGIE AGRESSIVE : Cible les narratifs viraux précoces et forts pics d'achats même si "
-        "les liens sociaux sont encore jeunes, tant que RugCheck est sain et que le tweet/site n'est pas un scam évident. "
-        "Utilise size_multiplier entre 0.75 et 1.0 sur les meilleures convictions."
+        "STRATÉGIE AGRESSIVE (PRISE DE RISQUE MAXIMALE MAÎTRISÉE) : Tu cherches des gains rapides sur les "
+        "memecoins Solana à fort momentum (gros volume 5m, ratio achats/ventes >= 1.0, hausse récente ou rebond). "
+        "N'exige PAS de site web sophistiqué ni de présence LinkedIn : l'absence de site ou d'infos sociales détaillées "
+        "est normale sur un memecoin jeune. Rejette UNIQUEMENT les dumps actifs sévères (chute continue avec ventes > achats) "
+        "ou scams évidents. Sur toute opportunité jouable, privilégie BUY (score 6-10) ou WATCH (score 4-5) avec "
+        "size_multiplier entre 0.65 et 1.0 (garde 0.40-0.60 seulement si le risque est élevé)."
     ),
 }
 

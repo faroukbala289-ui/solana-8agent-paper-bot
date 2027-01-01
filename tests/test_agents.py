@@ -624,4 +624,33 @@ def test_aggressive_strategy_allows_watch_at_4_of_10() -> None:
     assert abs(res.size_multiplier - 0.30) < 1e-4
 
 
+def test_rug_check_retries_transient_error_and_blocks_rugged_without_insiders() -> None:
+    calls = {"count": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls["count"] += 1
+        if "RetryMint" in request.url.path and calls["count"] == 1:
+            raise httpx.ConnectTimeout("Transient SSL timeout")
+        if "RuggedMint" in request.url.path:
+            return httpx.Response(
+                200,
+                json={"score": 1, "score_normalised": 1, "rugged": True, "graphInsidersDetected": 0, "risks": []},
+            )
+        return httpx.Response(
+            200,
+            json={"score": 1, "score_normalised": 1, "rugged": False, "graphInsidersDetected": 5000, "risks": []},
+        )
+
+    client = RugCheckClient(http_client=httpx.Client(transport=httpx.MockTransport(handler)))
+    agent = RugCheckAgent(client, RugCheckConfig(block_insiders=False))
+
+    rep_retry = agent.inspect(_make_candidate(mint="RetryMint"))
+    assert calls["count"] == 2
+    assert rep_retry.passed is True
+
+    rep_rugged = agent.inspect(_make_candidate(mint="RuggedMint"))
+    assert rep_rugged.passed is False
+    assert "RUGGED" in rep_rugged.reason
+
+
 

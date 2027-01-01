@@ -219,6 +219,18 @@ class SupervisorAgent:
 
                 rug_report = self.rug_check.inspect(candidate)
                 if not rug_report.passed:
+                    if rug_report.api_error:
+                        # Erreur réseau transitoire : court cooldown (2 min) sans compter comme rug pull
+                        self._set_cooldown(candidate.mint, minutes=2, now=now_dt)
+                        self._emit(
+                            self.rug_check.name,
+                            "RETRY",
+                            candidate.symbol,
+                            candidate.mint,
+                            f"Timeout/erreur RugCheck (nouvel essai dans 2 min) — {rug_report.reason}",
+                            level="WARN",
+                        )
+                        continue
                     rugs_blocked_cycle += 1
                     self.ledger.increment_rugs_blocked()
                     self._set_cooldown(candidate.mint, minutes=60, now=now_dt)
@@ -382,7 +394,7 @@ class SupervisorAgent:
                 exit_fee_usd=exit_exec.exit_fee_usd,
                 exit_reason=signal.reason,
             )
-            self._set_cooldown(pos.mint, minutes=30, now=now_dt)
+            self._set_cooldown(pos.mint, minutes=10, now=now_dt)
             exits_closed += 1
             level = "INFO" if closed.pnl_usd >= 0 else "WARN"
             self._emit(
