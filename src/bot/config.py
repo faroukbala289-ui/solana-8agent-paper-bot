@@ -81,12 +81,19 @@ class RiskGuardianConfig:
 @dataclass
 class AINarrativeConfig:
     enabled: bool = True
+    discovery_mode: bool = True          # Recherche IA non-déterministe (bypass le filtre Volume strict)
+    strategy: str = "equilibre"          # prudent | equilibre | agressif
+    max_ai_evaluations_per_cycle: int = 2
+    ai_cache_minutes: int = 15
+    min_discovery_volume_m5_usd: float = 400.0
     provider: str = "groq"
     model: str = "qwen/qwen3.8-27b"
-    min_narrative_score: int = 4
-    timeout_seconds: float = 4.0
-    fail_open: bool = True
+    min_narrative_score: int = 5
+    timeout_seconds: float = 6.0
+    fail_open: bool = False
     api_key: str = ""
+    tavily_api_key: str = ""
+    serper_api_key: str = ""
 
 
 @dataclass
@@ -141,6 +148,10 @@ def load_config(path: str | Path | None = None) -> BotConfig:
         cfg.ai_narrative.api_key = env_groq
     if env_groq_model := os.environ.get("GROQ_MODEL"):
         cfg.ai_narrative.model = env_groq_model
+    if env_tavily := os.environ.get("TAVILY_API_KEY"):
+        cfg.ai_narrative.tavily_api_key = env_tavily
+    if env_serper := os.environ.get("SERPER_API_KEY"):
+        cfg.ai_narrative.serper_api_key = env_serper
 
     if env_db := os.environ.get("BOT_DB_PATH"):
         cfg.runtime.db_path = env_db

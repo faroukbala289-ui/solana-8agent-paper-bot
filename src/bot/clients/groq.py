@@ -48,7 +48,7 @@ class GroqClient:
             json={
                 "model": self._model,
                 "temperature": 0.1,
-                "max_tokens": 600,
+                "max_tokens": 900,
                 "response_format": {"type": "json_object"},
                 "messages": [
                     {"role": "system", "content": system_prompt},

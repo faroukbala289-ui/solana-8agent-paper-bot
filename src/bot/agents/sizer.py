@@ -18,7 +18,12 @@ class SizerAgent:
         unrealized_total = sum(pos.unrealized_value_usd for pos in open_positions)
         return cash_usd + unrealized_total
 
-    def size_position(self, cash_usd: float, open_positions: list[PaperPosition]) -> SizingDecision:
+    def size_position(
+        self,
+        cash_usd: float,
+        open_positions: list[PaperPosition],
+        scale_multiplier: float = 1.0,
+    ) -> SizingDecision:
         equity = self.compute_equity(cash_usd, open_positions)
 
         if len(open_positions) >= self._config.max_open_positions:
@@ -29,7 +34,8 @@ class SizerAgent:
                 reason=f"Nombre max de positions atteint ({len(open_positions)}/{self._config.max_open_positions})",
             )
 
-        max_allowed = round(equity * self._config.max_position_pct, 2)
+        mult = min(1.0, max(0.25, float(scale_multiplier)))
+        max_allowed = round(equity * self._config.max_position_pct * mult, 2)
         allocation = round(min(max_allowed, cash_usd), 2)
 
         if allocation < self._config.min_trade_usd:
@@ -44,5 +50,8 @@ class SizerAgent:
             approved=True,
             allocation_usd=allocation,
             equity_snapshot_usd=equity,
-            reason=f"Allocation ${allocation:.2f} (<= {self._config.max_position_pct * 100:.0f}% de ${equity:.2f})",
+            reason=(
+                f"Allocation ${allocation:.2f} ({self._config.max_position_pct * mult * 100:.1f}% "
+                f"de ${equity:.2f}, facteur risque {mult:.2f}x)"
+            ),
         )

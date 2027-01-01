@@ -27,6 +27,8 @@ class LedgerAgent:
         max_position_pct: float = 0.20,
         ai_enabled: bool = False,
         ai_model: str = "qwen/qwen3.8-27b",
+        ai_strategy: str = "equilibre",
+        ai_discovery_mode: bool = True,
     ) -> None:
         self._db_path = Path(db_path)
         self._state_json_path = Path(state_json_path)
@@ -38,6 +40,8 @@ class LedgerAgent:
         self._max_position_pct = max_position_pct
         self._ai_enabled = ai_enabled
         self._ai_model = ai_model
+        self._ai_strategy = ai_strategy
+        self._ai_discovery_mode = ai_discovery_mode
 
         self._db_path.parent.mkdir(parents=True, exist_ok=True)
         self._state_json_path.parent.mkdir(parents=True, exist_ok=True)
@@ -485,6 +489,8 @@ class LedgerAgent:
                 "ai_vetoes": int(self._get_meta("ai_vetoes", "0")),
                 "ai_enabled": self._ai_enabled,
                 "ai_model": self._ai_model,
+                "ai_strategy": self._ai_strategy,
+                "ai_discovery_mode": self._ai_discovery_mode,
                 "pairs_scanned": int(self._get_meta("pairs_scanned", "0")),
                 "cycles_run": int(self._get_meta("cycles_run", "0")),
                 "open_count": len(open_positions),

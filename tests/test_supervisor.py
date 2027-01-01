@@ -8,8 +8,11 @@ from pathlib import Path
 import httpx
 
 from bot.agents.ledger import LedgerAgent
+from bot.agents.narrative_ai import NarrativeAIAgent
 from bot.agents.supervisor import SupervisorAgent
 from bot.clients.dexscreener import DexScreenerClient
+from bot.clients.groq import GroqClient
+from bot.clients.researcher import WebResearchClient
 from bot.clients.rugcheck import RugCheckClient
 from bot.config import BotConfig
 
@@ -124,3 +127,82 @@ def test_full_supervisor_cycle_entry_rug_block_and_exit(tmp_path: Path) -> None:
     assert exported["summary"]["cycles_run"] == 2
     assert len(exported["market_radar"]) >= 1
     assert any(ev["action"] != "SCAN" for ev in exported["important_events"])
+
+
+def test_ai_discovery_mode_buys_with_reflection_decision_risk(tmp_path: Path) -> None:
+    now_ms = 1_798_736_800_000
+
+    def dex_handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path == "/token-profiles/latest/v1":
+            return httpx.Response(200, json=[{"chainId": "solana", "tokenAddress": "AiGemMint"}])
+        if path == "/token-boosts/latest/v1":
+            return httpx.Response(200, json=[])
+        return httpx.Response(
+            200,
+            json=[
+                {
+                    "chainId": "solana",
+                    "dexId": "raydium",
+                    "pairAddress": "PairAi",
+                    "baseToken": {"address": "AiGemMint", "name": "AI Gem", "symbol": "AIGEM"},
+                    "priceUsd": "0.001",
+                    "txns": {"m5": {"buys": 8, "sells": 2}, "h1": {"buys": 12, "sells": 3}},
+                    "volume": {"m5": 900, "h1": 1000},  # < 1500$ (échouerait en mode déterministe)
+                    "priceChange": {"m5": 5.0, "h1": 10.0},
+                    "liquidity": {"usd": 25000},
+                    "fdv": 50000,
+                    "pairCreatedAt": now_ms - 600_000,
+                }
+            ],
+        )
+
+    def rug_handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"score": 1, "score_normalised": 1, "lpLockedPct": 100, "risks": []})
+
+    def groq_handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {
+                            "content": json.dumps(
+                                {
+                                    "reflexion": "Site propre et flux acheteur naissant.",
+                                    "decision": "BUY",
+                                    "conviction_score": 8,
+                                    "confidence": 85,
+                                    "risk_level": "MODÉRÉ",
+                                    "size_multiplier": 0.5,
+                                    "risque_detail": "Entrée prudente à 50% du max Sizer.",
+                                }
+                            )
+                        }
+                    }
+                ]
+            },
+        )
+
+    cfg = BotConfig()
+    cfg.runtime.db_path = str(tmp_path / "trading.db")
+    cfg.runtime.state_json_path = str(tmp_path / "state.json")
+    cfg.ai_narrative.api_key = "gsk_test"
+    cfg.ai_narrative.discovery_mode = True
+    cfg.ai_narrative.strategy = "prudent"
+
+    dex_client = DexScreenerClient(http_client=httpx.Client(transport=httpx.MockTransport(dex_handler)))
+    rug_client = RugCheckClient(http_client=httpx.Client(transport=httpx.MockTransport(rug_handler)))
+    groq_client = GroqClient(api_key="gsk_test", http_client=httpx.Client(transport=httpx.MockTransport(groq_handler)))
+    supervisor = SupervisorAgent(cfg, dex_client=dex_client, rug_client=rug_client, groq_client=groq_client)
+    supervisor.narrative_ai = NarrativeAIAgent(
+        groq_client,
+        cfg.ai_narrative,
+        researcher=WebResearchClient(http_client=httpx.Client(transport=httpx.MockTransport(lambda req: httpx.Response(404)))),
+    )
+
+    rep = supervisor.run_cycle(now_ms=now_ms)
+    assert rep.entries_opened == 1
+    pos = supervisor.ledger.get_open_positions()[0]
+    # 20% de $200 = $40 * 0.5 (size_multiplier IA) = $20.00
+    assert pos.invested_usd == 20.0

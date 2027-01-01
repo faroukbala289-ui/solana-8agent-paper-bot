@@ -318,6 +318,11 @@
         <span class="badge gold">Paper ($200 fictifs)</span>
         <span class="badge" id="frictionBadge">Friction réaliste ON</span>
         <span class="badge purple" id="aiBadge">Groq IA: ...</span>
+        <div class="tabs" id="strategyTabs" title="Stratégie IA : Réflexion → Décision → Risque">
+          <button class="tab-btn" data-strat="prudent" onclick="setStrategy('prudent')">🛡️ Prudent</button>
+          <button class="tab-btn active" data-strat="equilibre" onclick="setStrategy('equilibre')">⚖️ Équilibré</button>
+          <button class="tab-btn" data-strat="agressif" onclick="setStrategy('agressif')">🚀 Agressif</button>
+        </div>
         <button class="btn" id="pauseBtn" type="button">⏸ Pause</button>
       </div>
     </header>
@@ -408,7 +413,7 @@
           <div class="agent-box"><div class="agent-name">8. Supervisor <span>🧠</span></div><div class="agent-desc">Cycle 3s &amp; coupe-circuit</div></div>
           <div class="agent-box" style="border-color: rgba(192, 132, 252, 0.45);">
             <div class="agent-name" style="color: var(--purple);">9. NarrativeAI <span>🤖</span></div>
-            <div class="agent-desc">Veto sémantique Groq LPU</div>
+            <div class="agent-desc">Découverte X/Web + Réflexion → Décision → Risque</div>
           </div>
         </div>
       </div>
@@ -871,10 +876,13 @@
 
       const aiBadge = document.getElementById("aiBadge");
       if (s.ai_enabled) {
-        aiBadge.textContent = `🤖 Groq ACTIF (${s.ai_model || "qwen"})`;
+        aiBadge.textContent = `🤖 ${s.ai_discovery_mode ? "Découverte IA" : "Filtre IA"} · ${(s.ai_strategy || "equilibre").toUpperCase()}`;
       } else {
         aiBadge.textContent = "Groq IA: clé manquante";
       }
+      document.querySelectorAll("#strategyTabs .tab-btn").forEach(b => {
+        b.classList.toggle("active", b.dataset.strat === (s.ai_strategy || "equilibre"));
+      });
 
       // Equity + delta flèche + flash visuel
       document.getElementById("kpiEquity").textContent = fmtUsd(s.equity_usd);
@@ -960,6 +968,7 @@
         const m = d.market || {};
         const r = d.rugcheck || {};
         const g = d.groq || {};
+        const resch = d.research || {};
         const vCls = g.verdict === "SAIN" ? "arrow-up" : (g.verdict === "RISQUÉ" ? "arrow-down" : "arrow-flat");
         const rugPill = r.passed ? `<span class="arrow-pill arrow-up">PASS</span>` : `<span class="arrow-pill arrow-down">BLOQUÉ</span>`;
         const risksHtml = (r.risks || []).length
@@ -969,6 +978,24 @@
           ? `<ul class="risk-list">${g.principaux_risques.map(x => `<li>${esc(x)}</li>`).join("")}</ul>`
           : "";
 
+        const xItems = (resch.x_twitter || []).map(x =>
+          x.tweet_text
+            ? `<li><strong>X (${esc(x.author_name || "tweet")}):</strong> ${esc(x.tweet_text)}</li>`
+            : `<li><strong>X:</strong> <a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.url)}</a> (${esc(x.note || "profil")})</li>`
+        ).join("");
+        const webItems = (resch.websites_checked || []).map(w =>
+          `<li><strong>Site:</strong> ${esc(w.url)} — ${w.reachable ? esc(w.title || "Accessible") : "Inaccessible"}</li>`
+        ).join("");
+        const liItems = (resch.linkedin_links_found || []).map(l =>
+          `<li><strong>LinkedIn:</strong> <a href="${esc(l)}" target="_blank" rel="noopener">${esc(l)}</a></li>`
+        ).join("");
+        const searchItems = ((resch.web_search && resch.web_search.results) || []).map(s =>
+          `<li><strong>Web:</strong> <a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title)}</a> — ${esc(s.snippet)}</li>`
+        ).join("");
+        const searchNote = (resch.web_search && resch.web_search.note)
+          ? `<div class="kpi-sub" style="margin-top:4px;">${esc(resch.web_search.note)}</div>`
+          : "";
+
         body.innerHTML = `
           <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
             ${rugPill}
@@ -976,6 +1003,12 @@
             <span class="badge">Top 10 Holders: ${Number(r.top10_holders_pct || 0).toFixed(1)}%</span>
             <span class="badge">FDV/Liq: ${m.fdv_to_liq_ratio ? m.fdv_to_liq_ratio + "x" : "N/A"}</span>
             <span class="badge">Âge: ${m.age_minutes ?? "?"} min</span>
+          </div>
+          <div class="card" style="margin-bottom:12px; padding:12px;">
+            <div class="kpi-label">Inspection X / Site Web / LinkedIn</div>
+            <ul class="risk-list">${xItems || ""}${webItems || ""}${liItems || ""}${searchItems || ""}</ul>
+            ${(!xItems && !webItems && !liItems && !searchItems) ? `<div class="kpi-sub">Aucun site web ou lien social déclaré sur DexScreener.</div>` : ""}
+            ${searchNote}
           </div>
           <div class="card" style="margin-bottom:12px; padding:12px;">
             <div class="kpi-label">Verdict RugCheck</div>
@@ -1003,6 +1036,13 @@
 
     function closeAnalyzeModal() {
       document.getElementById("analyzeModal").classList.remove("open");
+    }
+
+    async function setStrategy(mode) {
+      try {
+        const res = await fetch(`./api/strategy?mode=${encodeURIComponent(mode)}`, { cache: "no-store" });
+        if (res.ok) loadState();
+      } catch (_) {}
     }
   </script>
 

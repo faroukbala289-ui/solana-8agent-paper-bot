@@ -17,6 +17,7 @@ from bot.agents.rug_check import RugCheckAgent
 from bot.agents.volume_momentum import VolumeMomentumAgent
 from bot.clients.dexscreener import DexScreenerClient
 from bot.clients.groq import GroqClient
+from bot.clients.researcher import WebResearchClient
 from bot.clients.rugcheck import RugCheckClient
 
 if TYPE_CHECKING:
@@ -25,20 +26,26 @@ if TYPE_CHECKING:
 MINT_RE = re.compile(r"^[1-9A-HJ-NP-Za-km-z]{20,64}$")
 
 ANALYZE_SYSTEM_PROMPT = (
-    "Tu es un analyste quantitatif Solana. Analyse le chemin, la liquidité, les risques de piège/dump "
-    "et les chances de continuation de ce token. Réponds STRICTEMENT en JSON valide : "
+    "Tu es un analyste quantitatif Solana utilisant la méthode Réflexion -> Décision -> Risque. "
+    "On te donne les métriques DexScreener, l'audit RugCheck ET l'inspection réelle du site web, "
+    "des liens X/Twitter (oEmbed) et LinkedIn/Web. Réponds STRICTEMENT en JSON valide : "
     '{"verdict": "RISQUÉ" ou "SPÉCULATIF" ou "SAIN", "score_risque_sur_10": entier 1-10, '
-    '"analyse_chemin": "analyse concise en français (2-3 phrases)", '
+    '"analyse_chemin": "Réflexion + analyse concise en français (2-3 phrases)", '
     '"principaux_risques": ["risque 1", "risque 2", "risque 3"], '
-    '"conseil": "recommandation claire en 1-2 phrases"}.'
+    '"conseil": "Décision & recommandation claire (1-2 phrases)"}.'
 )
 
 
 def analyze_token_on_demand(mint: str, supervisor: SupervisorAgent) -> dict[str, Any]:
-    """Effectue une analyse live complète (DexScreener + RugCheck + Groq) pour un mint."""
+    """Effectue une analyse live complète (DexScreener + RugCheck + Web/X + Groq) pour un mint."""
     cfg = supervisor.config
     dex = DexScreenerClient(timeout=8.0)
     rc = RugCheckClient(timeout=8.0)
+    researcher = WebResearchClient(
+        tavily_api_key=cfg.ai_narrative.tavily_api_key,
+        serper_api_key=cfg.ai_narrative.serper_api_key,
+        timeout=5.0,
+    )
     groq = GroqClient(
         api_key=cfg.ai_narrative.api_key,
         model=cfg.ai_narrative.model,
@@ -51,6 +58,7 @@ def analyze_token_on_demand(mint: str, supervisor: SupervisorAgent) -> dict[str,
         cand = pairs[0]
         vol_sig = VolumeMomentumAgent(cfg.volume_momentum).evaluate(cand)
         rug_rep = RugCheckAgent(rc, cfg.rug_check).inspect(cand)
+        research = researcher.research_token(cand.symbol, cand.name, cand.websites, cand.socials)
         fdv_liq_ratio = round(cand.fdv_usd / max(1.0, cand.liquidity_usd), 1) if cand.liquidity_usd else None
 
         groq_result: dict[str, Any]
@@ -58,6 +66,7 @@ def analyze_token_on_demand(mint: str, supervisor: SupervisorAgent) -> dict[str,
             groq_result = {"enabled": False, "error": "GROQ_API_KEY non configurée sur le serveur."}
         else:
             payload = {
+                "strategy": cfg.ai_narrative.strategy,
                 "symbol": cand.symbol,
                 "name": cand.name,
                 "dex": cand.dex_id,
@@ -77,8 +86,7 @@ def analyze_token_on_demand(mint: str, supervisor: SupervisorAgent) -> dict[str,
                 "insiders_detected": rug_rep.insiders_detected,
                 "lp_locked_pct": rug_rep.lp_locked_pct,
                 "risks": rug_rep.risks[:6],
-                "websites": cand.websites[:3],
-                "socials": cand.socials[:4],
+                "social_and_web_research": research,
             }
             try:
                 ai_json = groq.evaluate_json(ANALYZE_SYSTEM_PROMPT, json.dumps(payload, ensure_ascii=False))
@@ -105,6 +113,7 @@ def analyze_token_on_demand(mint: str, supervisor: SupervisorAgent) -> dict[str,
                 "price_change_h1_pct": cand.price_change_h1_pct,
             },
             "volume": {"passed": vol_sig.passed, "reason": vol_sig.reason},
+            "research": research,
             "rugcheck": {
                 "passed": rug_rep.passed,
                 "score_normalised": rug_rep.score_normalised,
@@ -119,6 +128,7 @@ def analyze_token_on_demand(mint: str, supervisor: SupervisorAgent) -> dict[str,
     finally:
         dex.close()
         rc.close()
+        researcher.close()
         groq.close()
 
 
@@ -164,6 +174,19 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             result = analyze_token_on_demand(mint, self._supervisor)
             status = HTTPStatus.OK if "error" not in result else HTTPStatus.BAD_GATEWAY
             self._send_json(result, status)
+            return
+
+        if parsed.path == "/api/strategy":
+            if self._supervisor is None:
+                self._send_json({"error": "Mode lecture seule."}, HTTPStatus.SERVICE_UNAVAILABLE)
+                return
+            qs = parse_qs(parsed.query)
+            mode = (qs.get("mode") or [""])[0].strip().lower()
+            try:
+                updated = self._supervisor.set_strategy(mode)
+                self._send_json({"strategy": updated})
+            except ValueError as exc:
+                self._send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
             return
 
         if parsed.path == "/api/health":

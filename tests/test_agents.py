@@ -17,6 +17,7 @@ from bot.agents.sizer import SizerAgent
 from bot.agents.volume_momentum import VolumeMomentumAgent
 from bot.clients.dexscreener import DexScreenerClient
 from bot.clients.groq import GroqClient
+from bot.clients.researcher import WebResearchClient
 from bot.clients.rugcheck import RugCheckClient
 from bot.config import (
     AINarrativeConfig,
@@ -283,7 +284,7 @@ def test_narrative_ai_groq_veto_and_fallback() -> None:
     assert res_no_key.passed is True
     assert res_no_key.used_ai is False
 
-    # 2. Avec réponse Groq VETO
+    # 2. Avec réponse Groq REJECT (stratégie Réflexion -> Décision -> Risque)
     def veto_handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(
             200,
@@ -293,10 +294,13 @@ def test_narrative_ai_groq_veto_and_fallback() -> None:
                         "message": {
                             "content": json.dumps(
                                 {
-                                    "decision": "VETO",
-                                    "narrative_score": 2,
+                                    "reflexion": "Site inexistant et nom typique d'arnaque.",
+                                    "decision": "REJECT",
+                                    "conviction_score": 2,
                                     "confidence": 92,
-                                    "reason": "Nom typique d'arnaque airdrop",
+                                    "risk_level": "ÉLEVÉ",
+                                    "size_multiplier": 0.25,
+                                    "risque_detail": "Nom typique d'arnaque airdrop",
                                 }
                             )
                         }
@@ -309,11 +313,56 @@ def test_narrative_ai_groq_veto_and_fallback() -> None:
         api_key="gsk_test_123",
         http_client=httpx.Client(transport=httpx.MockTransport(veto_handler)),
     )
-    agent_veto = NarrativeAIAgent(groq_veto, AINarrativeConfig(enabled=True, min_narrative_score=4))
+    mock_researcher = WebResearchClient(
+        http_client=httpx.Client(transport=httpx.MockTransport(lambda req: httpx.Response(404)))
+    )
+    agent_veto = NarrativeAIAgent(
+        groq_veto,
+        AINarrativeConfig(enabled=True, min_narrative_score=5),
+        researcher=mock_researcher,
+    )
     res_veto = agent_veto.evaluate(cand, mom, rug)
     assert res_veto.passed is False
     assert res_veto.used_ai is True
     assert res_veto.narrative_score == 2
+    assert res_veto.decision == "REJECT"
+
+
+def test_web_research_client_extracts_website_x_oembed_and_linkedin() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "example.org":
+            return httpx.Response(
+                200,
+                text=(
+                    "<html><head><title>Solana AI Lab</title>"
+                    '<meta name="description" content="Real project">'
+                    "</head><body>"
+                    '<a href="https://x.com/sollab/status/12345">Tweet</a>'
+                    '<a href="https://www.linkedin.com/company/sollab">LinkedIn</a>'
+                    "</body></html>"
+                ),
+            )
+        if request.url.host == "publish.twitter.com":
+            return httpx.Response(
+                200,
+                json={
+                    "author_name": "SolLab",
+                    "author_url": "https://x.com/sollab",
+                    "html": "<blockquote><p>Launching SolLab today!</p></blockquote>",
+                },
+            )
+        return httpx.Response(404)
+
+    researcher = WebResearchClient(http_client=httpx.Client(transport=httpx.MockTransport(handler)))
+    out = researcher.research_token(
+        symbol="SLAB",
+        name="SolLab",
+        websites=["https://example.org"],
+        socials=["twitter:https://x.com/sollab/status/12345"],
+    )
+    assert out["websites_checked"][0]["title"] == "Solana AI Lab"
+    assert out["x_twitter"][0]["tweet_text"] == "Launching SolLab today!"
+    assert "https://www.linkedin.com/company/sollab" in out["linkedin_links_found"]
 
 
 def test_scanner_blocks_tokens_younger_than_min_age() -> None:

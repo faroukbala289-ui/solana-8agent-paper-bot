@@ -58,11 +58,16 @@ risk_guardian:
 
 ai_narrative:
   enabled: true                   # Agent 9 hybride : actif dès que GROQ_API_KEY est définie
+  discovery_mode: true            # Recherche non-déterministe : l'IA évalue directement les paires actives (X/web + Réflexion->Décision->Risque)
+  strategy: "equilibre"           # prudent | equilibre | agressif
+  max_ai_evaluations_per_cycle: 2 # Limite d'appels Groq par cycle (protège le quota gratuit)
+  ai_cache_minutes: 15            # Évite de ré-analyser le même token toutes les 3s
+  min_discovery_volume_m5_usd: 400.0
   provider: "groq"
   model: "qwen/qwen3.8-27b"
-  min_narrative_score: 4          # Bloque (VETO) si note < 4/10
-  timeout_seconds: 4.0
-  fail_open: true                 # Continue en mode déterministe si l'API Groq ne répond pas
+  min_narrative_score: 5          # Note min /10 pour valider un achat IA
+  timeout_seconds: 6.0
+  fail_open: false                # En découverte IA, si Groq échoue on n'achète pas à l'aveugle
 
 runtime:
   poll_interval_seconds: 3

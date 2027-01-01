@@ -46,13 +46,19 @@ class TokenCandidate:
 
 @dataclass
 class NarrativeDecision:
-    """Résultat de l'analyse sémantique / anti-scam par Groq IA."""
+    """Résultat de la stratégie Réflexion -> Décision -> Risque par Groq IA."""
 
     passed: bool
+    decision: str
     narrative_score: int
     confidence: int
+    risk_level: str
+    size_multiplier: float
     used_ai: bool
+    reflexion: str
+    risque_detail: str
     reason: str
+    research_summary: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass

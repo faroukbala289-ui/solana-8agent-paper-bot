@@ -75,10 +75,31 @@ class SupervisorAgent:
             max_position_pct=config.portfolio.max_position_pct,
             ai_enabled=self.narrative_ai.is_active,
             ai_model=self.groq_client.model,
+            ai_strategy=config.ai_narrative.strategy,
+            ai_discovery_mode=config.ai_narrative.discovery_mode,
         )
 
         # Cooldown en mémoire pour éviter de re-acheter un token tout juste vendu/bloqué
         self._cooldowns: dict[str, datetime] = {}
+        # Cache d'inspection IA : mint -> (expire_at, volume_m5_at_check)
+        self._ai_cache: dict[str, tuple[datetime, float]] = {}
+
+    def set_strategy(self, mode: str) -> str:
+        """Met à jour la stratégie IA (prudent | equilibre | agressif) à chaud."""
+        clean = mode.strip().lower()
+        if clean not in {"prudent", "equilibre", "agressif"}:
+            raise ValueError("Stratégie invalide")
+        self.config.ai_narrative.strategy = clean
+        self.ledger._ai_strategy = clean  # noqa: SLF001
+        self._emit(
+            self.narrative_ai.name,
+            "STRATEGY",
+            "IA",
+            "-",
+            f"Stratégie IA basculée sur : {clean.upper()} (Réflexion -> Décision -> Risque)",
+        )
+        self.ledger.export_snapshot()
+        return clean
 
     def _active_cooldown_mints(self, now: datetime) -> set[str]:
         expired = [mint for mint, until in self._cooldowns.items() if until <= now]
@@ -171,12 +192,30 @@ class SupervisorAgent:
                     f"{scanned_count} paires analysées, {passed_scanner} retenues après pré-filtrage",
                 )
 
-            for candidate in scan_batch.candidates:
-                momentum = self.volume.evaluate(candidate)
-                if not momentum.passed:
-                    continue
+            ai_discovery = self.config.ai_narrative.discovery_mode and self.narrative_ai.is_active
+            candidates_iter = (
+                sorted(scan_batch.candidates, key=lambda c: c.volume_m5_usd, reverse=True)
+                if ai_discovery
+                else scan_batch.candidates
+            )
+            ai_evals_this_cycle = 0
 
-                self._emit(self.volume.name, "SIGNAL", candidate.symbol, candidate.mint, momentum.reason)
+            for candidate in candidates_iter:
+                momentum = self.volume.evaluate(candidate)
+                if ai_discovery:
+                    if candidate.volume_m5_usd < self.config.ai_narrative.min_discovery_volume_m5_usd:
+                        continue
+                    cached = self._ai_cache.get(candidate.mint)
+                    if cached is not None:
+                        exp_at, prev_vol = cached
+                        if exp_at > now_dt and candidate.volume_m5_usd < prev_vol * 2.0:
+                            continue
+                    if ai_evals_this_cycle >= self.config.ai_narrative.max_ai_evaluations_per_cycle:
+                        continue
+                else:
+                    if not momentum.passed:
+                        continue
+                    self._emit(self.volume.name, "SIGNAL", candidate.symbol, candidate.mint, momentum.reason)
 
                 rug_report = self.rug_check.inspect(candidate)
                 if not rug_report.passed:
@@ -195,10 +234,17 @@ class SupervisorAgent:
 
                 self._emit(self.rug_check.name, "PASS", candidate.symbol, candidate.mint, rug_report.reason)
 
+                if ai_discovery:
+                    ai_evals_this_cycle += 1
+                    self._ai_cache[candidate.mint] = (
+                        now_dt + timedelta(minutes=self.config.ai_narrative.ai_cache_minutes),
+                        candidate.volume_m5_usd,
+                    )
+
                 narrative = self.narrative_ai.evaluate(candidate, momentum, rug_report)
                 if not narrative.passed:
                     self.ledger.increment_ai_vetoes()
-                    self._set_cooldown(candidate.mint, minutes=60, now=now_dt)
+                    self._set_cooldown(candidate.mint, minutes=self.config.ai_narrative.ai_cache_minutes, now=now_dt)
                     self._emit(
                         self.narrative_ai.name,
                         "VETO",
@@ -228,7 +274,11 @@ class SupervisorAgent:
 
                 open_positions = self.ledger.get_open_positions()
                 cash_usd = self.ledger.get_cash_usd()
-                sizing = self.sizer.size_position(cash_usd, open_positions)
+                sizing = self.sizer.size_position(
+                    cash_usd,
+                    open_positions,
+                    scale_multiplier=narrative.size_multiplier if narrative.used_ai else 1.0,
+                )
                 if not sizing.approved:
                     self._emit(self.sizer.name, "SKIP", candidate.symbol, candidate.mint, sizing.reason)
                     if len(open_positions) >= self.config.portfolio.max_open_positions:
