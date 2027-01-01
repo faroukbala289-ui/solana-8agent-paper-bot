@@ -23,10 +23,10 @@ class PortfolioConfig:
 class ScannerConfig:
     min_token_age_minutes: float = 2.0
     max_token_age_minutes: int = 360
-    min_fdv_usd: float = 25000.0
+    min_fdv_usd: float = 20000.0
     max_fdv_usd: float = 10_000_000.0
-    min_liquidity_usd: float = 10000.0
-    max_fdv_to_liquidity_ratio: float = 15.0
+    min_liquidity_usd: float = 8000.0
+    max_fdv_to_liquidity_ratio: float = 20.0
     allow_prebond_pumpfun: bool = False
     allowed_dex_ids: list[str] = field(default_factory=lambda: ["raydium", "pumpswap", "orca", "meteora"])
     max_candidates_per_cycle: int = 30
@@ -49,6 +49,7 @@ class RugCheckConfig:
     max_normalised_score: int = 45
     max_top10_holders_pct: float = 35.0
     block_insiders: bool = True
+    max_insiders_detected: int = 60
     block_danger_risks: bool = True
     require_some_sells: bool = True
     fail_closed_on_api_error: bool = True
@@ -84,13 +85,14 @@ class RiskGuardianConfig:
 class AINarrativeConfig:
     enabled: bool = True
     discovery_mode: bool = True          # Recherche IA non-déterministe (bypass le filtre Volume strict)
-    strategy: str = "equilibre"          # prudent | equilibre | agressif
+    strategy: str = "agressif"          # prudent | equilibre | agressif
     max_ai_evaluations_per_cycle: int = 2
-    ai_cache_minutes: int = 15
+    ai_cache_minutes: int = 10
     min_discovery_volume_m5_usd: float = 400.0
     provider: str = "groq"
     model: str = "qwen/qwen3.8-27b"
-    min_narrative_score: int = 5
+    min_narrative_score: int = 4
+    allow_watch_in_aggressive: bool = True
     timeout_seconds: float = 6.0
     fail_open: bool = False
     api_key: str = ""

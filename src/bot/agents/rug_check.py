@@ -55,9 +55,12 @@ class RugCheckAgent:
                 report.passed = False
                 report.reason = "Token marqué RUGGED sur RugCheck"
                 return report
-            if report.insiders_detected > 0:
+            if report.insiders_detected > self._config.max_insiders_detected:
                 report.passed = False
-                report.reason = f"Réseau d'insiders détecté ({report.insiders_detected})"
+                report.reason = (
+                    f"Réseau d'insiders massif détecté ({report.insiders_detected} > "
+                    f"{self._config.max_insiders_detected})"
+                )
                 return report
 
         if self._config.block_danger_risks:

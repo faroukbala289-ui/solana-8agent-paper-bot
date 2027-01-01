@@ -15,7 +15,7 @@
     "ai_vetoes": 0,
     "ai_enabled": false,
     "ai_model": "qwen/qwen3.8-27b",
-    "ai_strategy": "equilibre",
+    "ai_strategy": "agressif",
     "ai_discovery_mode": true,
     "pairs_scanned": 0,
     "cycles_run": 0,

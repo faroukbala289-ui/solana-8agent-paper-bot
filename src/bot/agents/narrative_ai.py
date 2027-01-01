@@ -191,7 +191,10 @@ class NarrativeAIAgent:
                 research_summary=research,
             )
 
-        passed = decision == "BUY" and score >= self._config.min_narrative_score
+        strat = self._config.strategy.lower().strip()
+        allow_watch = strat == "agressif" and self._config.allow_watch_in_aggressive
+        accepted_decisions = {"BUY", "WATCH"} if allow_watch else {"BUY"}
+        passed = decision in accepted_decisions and score >= self._config.min_narrative_score
         summary_reason = (
             f"[{self._config.strategy.upper()} · {decision} {score}/10 · Risque {risk_level} ({size_mult:.2f}x)] "
             f"Réflexion: {reflexion} | Risque: {risque_detail}"

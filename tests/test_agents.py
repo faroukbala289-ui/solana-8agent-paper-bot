@@ -557,3 +557,71 @@ def test_partial_tp_moves_sl_to_breakeven_and_trails_uncapped() -> None:
     assert "BREAKEVEN_STOP" in sig_be.reason
 
 
+def test_rug_check_allows_small_insiders_and_blocks_massive_networks() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        insiders = 250 if "Massive" in request.url.path else 15
+        return httpx.Response(
+            200,
+            json={
+                "score": 1,
+                "score_normalised": 1,
+                "rugged": False,
+                "graphInsidersDetected": insiders,
+                "risks": [],
+                "topHolders": [{"owner": "W1", "pct": 12.0}],
+            },
+        )
+
+    client = RugCheckClient(http_client=httpx.Client(transport=httpx.MockTransport(handler)))
+    agent = RugCheckAgent(client, RugCheckConfig(max_insiders_detected=60))
+
+    assert agent.inspect(_make_candidate(mint="SmallMint")).passed is True
+    rep_big = agent.inspect(_make_candidate(mint="MassiveMint"))
+    assert rep_big.passed is False
+    assert "massif" in rep_big.reason
+
+
+def test_aggressive_strategy_allows_watch_at_4_of_10() -> None:
+    cand = _make_candidate(symbol="SRO", name="Self Replicating")
+    mom = MomentumSignal(passed=True, spike_ratio=3.0, buy_sell_ratio=1.5, reason="OK")
+    rug = RugCheckReport(mint=cand.mint, passed=True, score=1, score_normalised=1, lp_locked_pct=100.0)
+
+    def watch_handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {
+                            "content": json.dumps(
+                                {
+                                    "reflexion": "Narratif solide mais jeune.",
+                                    "decision": "WATCH",
+                                    "conviction_score": 4,
+                                    "confidence": 75,
+                                    "risk_level": "ÉLEVÉ",
+                                    "size_multiplier": 0.30,
+                                    "risque_detail": "Sizing exploratoire 0.30x.",
+                                }
+                            )
+                        }
+                    }
+                ]
+            },
+        )
+
+    groq_cli = GroqClient(api_key="gsk_test", http_client=httpx.Client(transport=httpx.MockTransport(watch_handler)))
+    researcher = WebResearchClient(http_client=httpx.Client(transport=httpx.MockTransport(lambda req: httpx.Response(404))))
+
+    # En mode équilibré -> WATCH 4/10 reste rejeté
+    eq_agent = NarrativeAIAgent(groq_cli, AINarrativeConfig(strategy="equilibre", min_narrative_score=4, allow_watch_in_aggressive=True), researcher=researcher)
+    assert eq_agent.evaluate(cand, mom, rug).passed is False
+
+    # En mode agressif -> WATCH 4/10 passe avec sizing 0.30x
+    ag_agent = NarrativeAIAgent(groq_cli, AINarrativeConfig(strategy="agressif", min_narrative_score=4, allow_watch_in_aggressive=True), researcher=researcher)
+    res = ag_agent.evaluate(cand, mom, rug)
+    assert res.passed is True
+    assert abs(res.size_multiplier - 0.30) < 1e-4
+
+
+
